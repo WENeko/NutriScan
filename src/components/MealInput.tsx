@@ -29,6 +29,7 @@ import WorkoutContextPicker from "./WorkoutContextPicker";
 import { qualityNutrientMeasurements, normalizeSportPreset, type UserPreset, type WorkoutContext } from "@/utils/metabolic-quality";
 import { resolveCloudChoice } from "@/services/hybrid/cloudHybridService";
 import { observedNutrient, safeNutrient } from "@/utils/nutrient-value";
+import { enqueueMeal, listQueuedMeals, removeQueuedMeal, type QueuedMeal } from "@/lib/offlineMealQueue";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -234,6 +235,40 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [logsContent, setLogsContent] = useState("");
   const [customNutrients, setCustomNutrients] = useState<{ key: string; label?: string; unit: string }[]>([]);
+  const [queuedMeals, setQueuedMeals] = useState<QueuedMeal[]>([]);
+  const [online, setOnline] = useState(navigator.onLine);
+  const activeQueuedMeal = useRef<string | null>(null);
+  const resumingQueue = useRef(false);
+  const refreshQueue = useCallback(async () => {
+    setQueuedMeals(await listQueuedMeals(userId));
+  }, [userId]);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      setOnline(navigator.onLine);
+      void listQueuedMeals(userId).then(rows => { if (!cancelled) setQueuedMeals(rows); }).catch(() => {});
+    };
+    refresh();
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+    };
+  }, [userId]);
+
+  const keepOffline = async (payload: { text?: string; file?: File }, timestamp = mealTimestamp, scale = captureScale) => {
+    try {
+      await enqueueMeal({ userId, timestamp, ...payload, fileName: payload.file?.name,
+        lastModified: payload.file?.lastModified, scale, workoutContext, contextChosen });
+      resetState();
+      await refreshQueue();
+      toast({ title: "Saisie conservée sur cet appareil", description: "En attente de connexion." });
+    } catch {
+      toast({ title: "Saisie non conservée", description: "Stockage indisponible ou plein : gardez votre photo ou votre texte.", variant: "destructive" });
+    }
+  };
 
   // Initialisation - vérifier la santé de la BDD perso + charger nutriments custom
   useEffect(() => {
@@ -314,11 +349,12 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       setCaptureScale(sc);
       setCaptureScaleState(sc);
     } catch { setCaptureScaleState(null); }
-    if (isGallery) setMealTimestamp(galleryMealTimestamp(photoScale, file.lastModified) ?? getLocalDateTimeString());
+    const photoTimestamp = isGallery ? galleryMealTimestamp(photoScale, file.lastModified) ?? getLocalDateTimeString() : getLocalDateTimeString();
+    setMealTimestamp(photoTimestamp);
     setImageFile(file);
     setPreview(URL.createObjectURL(file));
     setSource("ai");
-    await analyzeImage(file);
+    await analyzeImage(file, photoTimestamp, photoScale);
   };
 
   // Correction manuelle de la distance : met à l'échelle les quantités existantes
@@ -342,7 +378,11 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     toast({ title: "Quantités ajustées", description: `Distance ${Math.round(distanceM * 100)} cm (×${factor.toFixed(2)})` });
   };
 
-  const analyzeImage = async (file: File) => {
+  const analyzeImage = async (file: File, timestamp = mealTimestamp, scale = captureScale): Promise<boolean> => {
+    if (!navigator.onLine) {
+      if (!resumingQueue.current) await keepOffline({ file }, timestamp, scale);
+      return false;
+    }
     setAnalyzing(true);
     const releaseWakeLock = await acquireAnalysisWakeLock();
     setProgressStep("preparing");
@@ -363,23 +403,32 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
       const result = await analyzeMeal({
         image: base64,
+        local_time: new Date(localDateTimeToISO(timestamp)).toLocaleString("fr-FR"),
         custom_foods: customFoods || [],
         custom_nutrients: customNutrients,
         onProgress: onAnalyzeProgress,
       });
       setRawTextInput(null);
       handleAIResponse(result, customFoods || []);
+      if (resumingQueue.current) setMealTimestamp(timestamp);
+      return true;
     } catch (error: any) {
-      toast({ title: "Erreur d'analyse", description: error.message, variant: "destructive" });
+      if (!navigator.onLine && !resumingQueue.current) await keepOffline({ file }, timestamp, scale);
+      else toast({ title: "Erreur d'analyse", description: error.message, variant: "destructive" });
+      return false;
     } finally {
       releaseWakeLock();
       setAnalyzing(false);
     }
   };
 
-  const analyzeText = async (overrideText?: string) => {
+  const analyzeText = async (overrideText?: string, timestamp = mealTimestamp): Promise<boolean> => {
     const text = (overrideText ?? textInput).trim();
-    if (!text) return;
+    if (!text) return false;
+    if (!navigator.onLine) {
+      if (!resumingQueue.current) await keepOffline({ text }, timestamp, null);
+      return false;
+    }
     setAnalyzing(true);
     const releaseWakeLock = await acquireAnalysisWakeLock();
     setSource("text");
@@ -397,20 +446,45 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         text,
         custom_foods: customFoods || [],
         custom_nutrients: customNutrients,
-        local_time: new Date().toLocaleString("fr-FR"),
+        local_time: new Date(localDateTimeToISO(timestamp)).toLocaleString("fr-FR"),
         onProgress: onAnalyzeProgress,
       });
       setRawTextInput(text);
       handleAIResponse(result, customFoods || []);
+      if (resumingQueue.current) setMealTimestamp(timestamp);
+      return true;
     } catch (error: any) {
-      toast({ title: "Erreur d'analyse", description: error.message, variant: "destructive" });
+      if (!navigator.onLine && !resumingQueue.current) await keepOffline({ text }, timestamp, null);
+      else toast({ title: "Erreur d'analyse", description: error.message, variant: "destructive" });
+      return false;
     } finally {
       releaseWakeLock();
       setAnalyzing(false);
     }
   };
 
-
+  const resumeQueuedMeal = async (meal: QueuedMeal) => {
+    if (resumingQueue.current || analyzing || items.length || !navigator.onLine || meal.userId !== userId) return;
+    resumingQueue.current = true;
+    resetState();
+    setMealTimestamp(meal.timestamp);
+    setWorkoutContext(meal.workoutContext);
+    setContextChosen(meal.contextChosen);
+    setCaptureScaleState(meal.scale);
+    setCaptureScale(meal.scale);
+    try {
+      let success = false;
+      if (meal.file) {
+        const file = new File([meal.file], meal.fileName ?? "repas.jpg", { type: meal.file.type, lastModified: meal.lastModified });
+        setMode("image"); setSource("ai"); setImageFile(file); setPreview(URL.createObjectURL(file));
+        success = await analyzeImage(file, meal.timestamp, meal.scale);
+      } else if (meal.text) {
+        setMode("text"); setTextInput(meal.text);
+        success = await analyzeText(meal.text, meal.timestamp);
+      }
+      if (success) activeQueuedMeal.current = meal.id;
+    } finally { resumingQueue.current = false; }
+  };
 
   const handleAIResponse = (data: any, customFoods: any[]) => {
     setRawAnalysis(JSON.stringify(data));
@@ -849,6 +923,12 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       
       console.log("[MealInput] Résultat saveMealWithDualWrite:", result);
 
+      if (activeQueuedMeal.current) {
+        const queuedId = activeQueuedMeal.current;
+        try { await removeQueuedMeal(userId, queuedId); await refreshQueue(); }
+        catch { toast({ title: "Repas enregistré", description: "La saisie en attente reste à supprimer manuellement." }); }
+      }
+
       toast({ title: "Repas enregistré !" });
       resetState();
       onMealSaved();
@@ -859,6 +939,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   };
 
   const resetState = () => {
+    activeQueuedMeal.current = null;
     setHybridPipeline(null);
     setPreview(null);
     setItems([]);
@@ -890,6 +971,25 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
   return (
     <div className="space-y-4">
+      {queuedMeals.length > 0 && (
+        <details className="border border-border rounded-lg p-3" open>
+          <summary className="text-sm font-medium">Saisies en attente ({queuedMeals.length}){!online ? " · Hors connexion" : ""}</summary>
+          <div className="mt-2 space-y-2">
+            {queuedMeals.map(meal => (
+              <div key={meal.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
+                  {meal.text ?? "Photo"} · {new Date(localDateTimeToISO(meal.timestamp)).toLocaleString("fr-FR")}
+                </span>
+                <Button variant="outline" size="sm" disabled={!online || analyzing || hasResults} onClick={() => void resumeQueuedMeal(meal)}>Reprendre</Button>
+                <Button variant="ghost" size="icon" aria-label="Supprimer la saisie en attente" title="Supprimer la saisie en attente" disabled={analyzing || hasResults}
+                  onClick={() => { if (window.confirm("Supprimer cette saisie conservée ?")) void removeQueuedMeal(userId, meal.id).then(refreshQueue).catch(() => toast({ title: "Suppression impossible", variant: "destructive" })); }}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       
       {/* Bouton export logs (debug) */}
       <div className="flex justify-end">

@@ -109,5 +109,6 @@
 - [x] Marqueurs de séances sur calories/macros/poids/masse grasse/masse musculaire, même sans pesée ; axes et zoom communs
 
 ## Prochaines étapes
-- [ ] File d attente hors-ligne des photos de repas
+- [x] File hors-ligne locale photos/textes, reprise manuelle après reconnexion et conservation jusqu’à validation
+- [ ] Reprise automatique de la file hors-ligne — prochaine étape : arbitrer les résultats en attente sans écraser un repas en cours
 - [ ] Raccourcis applicatifs Android (photo, code-barres, +250 ml)

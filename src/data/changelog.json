@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-11-28-offline-meal-drafts",
+      "sections": [{ "title": "Saisies hors connexion", "items": ["Photos et textes saisis hors connexion sont conservés sur cet appareil, par compte, avec leur date d’origine. Reprenez-les après reconnexion ; ils restent en attente jusqu’à l’enregistrement du repas. La reprise automatique sera ajoutée ultérieurement."] }]
+    },
+    {
       "id": "2026-11-28-adaptive-tdee",
       "sections": [
         {
