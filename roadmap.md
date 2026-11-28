@@ -107,3 +107,7 @@
 
 - [x] Étape 4 : calendrier mensuel dans Évolution (routine/exceptions, séances approuvées, calories, pesées, fiche du jour)
 - [x] Marqueurs de séances sur calories/macros/poids/masse grasse/masse musculaire, même sans pesée ; axes et zoom communs
+
+## Prochaines étapes
+- [ ] File d attente hors-ligne des photos de repas
+- [ ] Raccourcis applicatifs Android (photo, code-barres, +250 ml)

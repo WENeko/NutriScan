@@ -26,6 +26,7 @@ import { useBackHandler } from "@/lib/backNavigation";
 
 import MicroGoalsEditor from "@/components/MicroGoalsEditor";
 import CyclingEditor from "@/components/CyclingEditor";
+import AdaptiveTdeeCard from "@/components/AdaptiveTdeeCard";
 import { DEFAULT_CYCLING, normalizeMultipliers, type CalorieCycling } from "@/utils/goals-calc";
 import { validateCustomNutrient, type CustomNutrientDef } from "@/utils/nutrients-helpers";
 import type { MicroOverrides } from "@/utils/nutrition-logic";
@@ -1139,6 +1140,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
                 </div>
               </div>
             </section>
+            {goalsMode === "scientific" && tdee > 0 && <AdaptiveTdeeCard userId={userId} theoreticalTdee={tdee} />}
 
             <CyclingEditor
               userId={userId}

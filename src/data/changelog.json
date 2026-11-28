@@ -1,11 +1,26 @@
 {
   "changes": [
     {
+      "id": "2026-11-28-adaptive-tdee",
+      "sections": [
+        {
+          "title": "Métabolisme constaté",
+          "items": [
+            "Le profil compare le métabolisme théorique à celui déduit de vos repas et de la tendance de vos pesées, quel que soit votre rythme de pesée (dès 4 pesées sur 21 jours)."
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-11-27-evolution-scroll-stability",
-      "sections": [{
-        "title": "Graphiques plus stables",
-        "items": ["Animations désactivées en vue 30 jours et Global ; le défilement vertical ne déplace plus les courbes, tout en conservant le zoom et le glissement horizontal."]
-      }]
+      "sections": [
+        {
+          "title": "Graphiques plus stables",
+          "items": [
+            "Animations désactivées en vue 30 jours et Global ; le défilement vertical ne déplace plus les courbes, tout en conservant le zoom et le glissement horizontal."
+          ]
+        }
+      ]
     },
     {
       "id": "2026-11-27-remove-personal-db-warnings",

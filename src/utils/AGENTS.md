@@ -1,0 +1,1 @@
+- Adaptive TDEE stays pure in `adaptive-tdee.ts`: linear regression in kg/day over a 42-day window so any weigh-in rhythm works; it only informs and never changes goals automatically.
