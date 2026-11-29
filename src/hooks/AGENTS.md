@@ -1,0 +1,3 @@
+# Offline meal resumption
+- Coordinate automatic offline drafts through `useOfflineMealResume`; only resume in the foreground with an idle editor, one attempt per draft per connection, so editing and failed analyses cannot trigger destructive replacements or retry loops.
+- Keep draft identity, date, capture metadata and workout choices until explicit successful meal validation; automatic analysis must never implicitly save a meal or delete its queued input.

@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-11-29-offline-auto-resume",
+      "sections": [{ "title": "Reprise après reconnexion", "items": ["Les saisies hors connexion reprennent automatiquement, une à une, lorsque l’application est ouverte et qu’aucun repas n’est en cours. Chaque résultat reste à valider ; une analyse échouée conserve la saisie sans relances en boucle."] }]
+    },
+    {
       "id": "2026-11-29-offline-workout-context-fix",
       "sections": [{ "title": "Saisies hors connexion", "items": ["Correction de la compatibilité des contextes sportifs des repas en attente : les choix pré, intra et post-entraînement sont conservés lors de la reprise."] }]
     },

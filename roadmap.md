@@ -110,5 +110,5 @@
 
 ## Prochaines étapes
 - [x] File hors-ligne locale photos/textes, reprise manuelle après reconnexion et conservation jusqu’à validation
-- [ ] Reprise automatique de la file hors-ligne — prochaine étape : arbitrer les résultats en attente sans écraser un repas en cours
+- [x] Reprise automatique de la file hors-ligne sans écraser un repas en cours ; 10 tests, parcours mobile connecté avec analyse simulée et sauvegarde réelle vérifiés
 - [ ] Raccourcis applicatifs Android (photo, code-barres, +250 ml)

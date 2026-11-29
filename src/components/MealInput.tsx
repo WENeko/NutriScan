@@ -30,6 +30,7 @@ import { qualityNutrientMeasurements, normalizeSportPreset, type UserPreset, typ
 import { resolveCloudChoice } from "@/services/hybrid/cloudHybridService";
 import { observedNutrient, safeNutrient } from "@/utils/nutrient-value";
 import { enqueueMeal, listQueuedMeals, removeQueuedMeal, type QueuedMeal } from "@/lib/offlineMealQueue";
+import { useOfflineMealResume } from "@/hooks/useOfflineMealResume";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -237,6 +238,20 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const [customNutrients, setCustomNutrients] = useState<{ key: string; label?: string; unit: string }[]>([]);
   const [queuedMeals, setQueuedMeals] = useState<QueuedMeal[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
+  const [capturePending, setCapturePending] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
+  const draftBusy = analyzing || items.length > 0 || !!textInput.trim() || !!preview || !!imageFile ||
+    addingManual || !!manualItem.name || !!manualItem.weight || mode === "barcode" ||
+    capturePending || !!prefillRecipe || showLogsModal;
+  const resumeBusy = draftBusy || inputFocused;
+  const resumeBusyRef = useRef(draftBusy);
+  resumeBusyRef.current = draftBusy;
+  useEffect(() => {
+    const inputs = [fileInputRef.current, galleryInputRef.current];
+    const cancel = () => setCapturePending(false);
+    inputs.forEach(input => input?.addEventListener("cancel", cancel));
+    return () => inputs.forEach(input => input?.removeEventListener("cancel", cancel));
+  }, [mode, items.length]);
   const activeQueuedMeal = useRef<string | null>(null);
   const resumingQueue = useRef(false);
   const refreshQueue = useCallback(async () => {
@@ -290,11 +305,15 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   // Sur natif on ouvre directement la caméra / galerie via le plugin Camera
   // (le clic programmatique sur un input file est bloqué par la WebView).
   const startCapture = useCallback(async (src: "camera" | "gallery") => {
+    if (resumingQueue.current) return;
+    setCapturePending(true);
     setMode("image");
     // Galerie : sélecteur de fichiers du système → octets d'origine intacts
     // (le plugin Camera ré-encode l'image et perd la distance des métadonnées).
     if (Capacitor.isNativePlatform() && src === "camera") {
-      const file = await captureImageFile(src);
+      let file: File | null;
+      try { file = await captureImageFile(src); }
+      finally { setCapturePending(false); }
       if (!file) return;
       setCaptureScaleState(peekCaptureScale());
       setImageFile(file);
@@ -339,6 +358,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   }, [prefillRecipe]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCapturePending(false);
     const file = e.target.files?.[0];
     if (!file) return;
     const isGallery = e.target === galleryInputRef.current;
@@ -463,10 +483,11 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     }
   };
 
-  const resumeQueuedMeal = async (meal: QueuedMeal) => {
-    if (resumingQueue.current || analyzing || items.length || !navigator.onLine || meal.userId !== userId) return;
+  const resumeQueuedMeal = async (meal: QueuedMeal, replaceCurrent = false) => {
+    if (resumingQueue.current || analyzing || (!replaceCurrent && resumeBusyRef.current) || !navigator.onLine || meal.userId !== userId) return;
     resumingQueue.current = true;
     resetState();
+    activeQueuedMeal.current = meal.id;
     setMealTimestamp(meal.timestamp);
     setWorkoutContext(meal.workoutContext);
     setContextChosen(meal.contextChosen);
@@ -485,6 +506,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       if (success) activeQueuedMeal.current = meal.id;
     } finally { resumingQueue.current = false; }
   };
+
+  useOfflineMealResume({ userId, meals: queuedMeals, online, busy: resumeBusy, resume: resumeQueuedMeal });
 
   const handleAIResponse = (data: any, customFoods: any[]) => {
     setRawAnalysis(JSON.stringify(data));
@@ -832,6 +855,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     }
     setManualItem({ name: "", weight: "" });
     setAddingManual(false);
+    setManualItem({ name: "", weight: "" });
     setManualIsCooked(false);
   };
 
@@ -970,7 +994,9 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onFocusCapture={event => setInputFocused(
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement)}
+      onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setInputFocused(false); }}>
       {queuedMeals.length > 0 && (
         <details className="border border-border rounded-lg p-3" open>
           <summary className="text-sm font-medium">Saisies en attente ({queuedMeals.length}){!online ? " · Hors connexion" : ""}</summary>
@@ -980,7 +1006,10 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
                 <span className="min-w-0 flex-1 text-xs text-muted-foreground truncate">
                   {meal.text ?? "Photo"} · {new Date(localDateTimeToISO(meal.timestamp)).toLocaleString("fr-FR")}
                 </span>
-                <Button variant="outline" size="sm" disabled={!online || analyzing || hasResults} onClick={() => void resumeQueuedMeal(meal)}>Reprendre</Button>
+                <Button variant="outline" size="sm" disabled={!online || analyzing || hasResults || capturePending} onClick={() => {
+                  if (draftBusy && !window.confirm("Remplacer la saisie en cours par ce repas en attente ?")) return;
+                  void resumeQueuedMeal(meal, true);
+                }}>Reprendre</Button>
                 <Button variant="ghost" size="icon" aria-label="Supprimer la saisie en attente" title="Supprimer la saisie en attente" disabled={analyzing || hasResults}
                   onClick={() => { if (window.confirm("Supprimer cette saisie conservée ?")) void removeQueuedMeal(userId, meal.id).then(refreshQueue).catch(() => toast({ title: "Suppression impossible", variant: "destructive" })); }}>
                   <X className="w-4 h-4" />
@@ -1017,6 +1046,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           {tabs.map((tab) => (
             <button
               key={tab.id}
+              disabled={analyzing}
               onClick={() => setMode(tab.id)}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-semibold transition-all ${
                 mode === tab.id ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground"
@@ -1087,6 +1117,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           )}
           <Textarea
             value={textInput}
+            disabled={analyzing}
             onChange={(e) => setTextInput(e.target.value)}
             placeholder="Décrivez votre repas... Ex: Hier à 22h, un café au lait et deux tartines de beurre"
             className="min-h-[100px] rounded-xl text-sm resize-none"
