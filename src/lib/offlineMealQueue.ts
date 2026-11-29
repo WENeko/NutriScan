@@ -1,4 +1,5 @@
 import type { CaptureScale } from "@/services/hybrid/captureScale";
+import type { WorkoutContext } from "@/utils/metabolic-quality";
 
 export interface QueuedMeal {
   id: string;
@@ -10,7 +11,7 @@ export interface QueuedMeal {
   fileName?: string;
   lastModified?: number;
   scale: CaptureScale | null;
-  workoutContext: "none" | "pre" | "intra" | "post";
+  workoutContext: WorkoutContext;
   contextChosen: boolean;
 }
 

@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-11-29-offline-workout-context-fix",
+      "sections": [{ "title": "Saisies hors connexion", "items": ["Correction de la compatibilité des contextes sportifs des repas en attente : les choix pré, intra et post-entraînement sont conservés lors de la reprise."] }]
+    },
+    {
       "id": "2026-11-28-offline-meal-drafts",
       "sections": [{ "title": "Saisies hors connexion", "items": ["Photos et textes saisis hors connexion sont conservés sur cet appareil, par compte, avec leur date d’origine. Reprenez-les après reconnexion ; ils restent en attente jusqu’à l’enregistrement du repas. La reprise automatique sera ajoutée ultérieurement."] }]
     },
