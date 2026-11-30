@@ -1,0 +1,2 @@
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS meal_targets jsonb;
+COMMENT ON COLUMN public.profiles.meal_targets IS 'Optional meal split preferences; independent of daily goals, protected by existing profile ownership policies.';

@@ -398,6 +398,7 @@ export type Database = {
           last_weighin_date: string | null
           lovable_ai_enabled: boolean
           mass_gain_phase: string | null
+          meal_targets: Json | null
           micro_overrides: Json
           morphotype: string | null
           phase_adjust_mode: string
@@ -444,6 +445,7 @@ export type Database = {
           last_weighin_date?: string | null
           lovable_ai_enabled?: boolean
           mass_gain_phase?: string | null
+          meal_targets?: Json | null
           micro_overrides?: Json
           morphotype?: string | null
           phase_adjust_mode?: string
@@ -490,6 +492,7 @@ export type Database = {
           last_weighin_date?: string | null
           lovable_ai_enabled?: boolean
           mass_gain_phase?: string | null
+          meal_targets?: Json | null
           micro_overrides?: Json
           morphotype?: string | null
           phase_adjust_mode?: string
