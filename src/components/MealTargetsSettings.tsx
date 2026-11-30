@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import NumericInput from "./NumericInput";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save } from "lucide-react";
 
@@ -23,8 +22,8 @@ export default function MealTargetsSettings({ userId }: { userId: string }) {
     <div className="grid grid-cols-[minmax(0,1fr)_64px_64px] gap-2 items-center"><span className="text-xs text-muted-foreground">Repas</span><span className="text-xs text-muted-foreground">%</span><span className="text-xs text-muted-foreground">Dès (h)</span>
       {draft.slots.map((slot, index) => <div key={slot.id} className="contents">
         <Input aria-label={`Nom ${index + 1}`} value={slot.label} disabled={disabled} onChange={e => setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, label: e.target.value } : s) }))} />
-        <NumericInput aria-label={`Part ${index + 1}`} value={slot.percent} min={0} max={100} disabled={disabled} onValueChange={percent => setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, percent } : s) }))} />
-        <NumericInput aria-label={`Heure ${index + 1}`} value={slot.startHour} min={0} max={23} disabled={disabled || index === 0} onValueChange={startHour => setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, startHour } : s) }))} />
+        <Input type="number" aria-label={`Part ${index + 1}`}  value={slot.percent}  min={0}  max={100}  disabled={disabled}  onChange={e => {    const val = parseFloat(e.target.value) || 0;   setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, percent: val } : s) }));}} />
+        <Input  type="number"  aria-label={`Heure ${index + 1}`}  value={slot.startHour}  min={0}  max={23}  disabled={disabled || index === 0}  onChange={e => {    const val = parseInt(e.target.value, 10) || 0;    setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, startHour: val } : s) }));}} />        
       </div>)}
     </div>
     <p className={`text-xs ${validSlots(draft.slots) ? "text-muted-foreground" : "text-destructive"}`}>Total : {Number(total.toFixed(2))} / 100 % · heures croissantes, premier créneau à 0 h</p>
