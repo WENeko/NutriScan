@@ -111,4 +111,5 @@
 ## Prochaines étapes
 - [x] File hors-ligne locale photos/textes, reprise manuelle après reconnexion et conservation jusqu’à validation
 - [x] Reprise automatique de la file hors-ligne sans écraser un repas en cours ; 10 tests, parcours mobile connecté avec analyse simulée et sauvegarde réelle vérifiés
-- [ ] Raccourcis applicatifs Android (photo, code-barres, +250 ml)
+- [x] Raccourcis applicatifs Android (photo, code-barres, +250 ml), sans dépendance supplémentaire
+- [ ] Vérifier les raccourcis par appui long, caméra/scanner et ajout d’eau sur appareil Android — nouvel APK manuel et appareil nécessaires

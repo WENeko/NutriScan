@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-11-30-android-app-shortcuts",
+      "sections": [{ "title": "Raccourcis Android", "items": ["Un appui long sur l’icône NutriScan donne accès à la photo de repas, au scanner de code-barres et à l’ajout de 250 ml d’eau. Les accès photo et scanner préservent un repas déjà en cours."] }]
+    },
+    {
       "id": "2026-11-29-offline-auto-resume",
       "sections": [{ "title": "Reprise après reconnexion", "items": ["Les saisies hors connexion reprennent automatiquement, une à une, lorsque l’application est ouverte et qu’aucun repas n’est en cours. Chaque résultat reste à valider ; une analyse échouée conserve la saisie sans relances en boucle."] }]
     },

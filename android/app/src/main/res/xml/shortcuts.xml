@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="meal_photo" android:enabled="true"
+        android:icon="@android:drawable/ic_menu_camera"
+        android:shortcutShortLabel="@string/shortcut_photo">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nutriscan.app"
+            android:targetClass="com.nutriscan.app.MainActivity"
+            android:data="nutriscan://scan?source=camera" />
+    </shortcut>
+    <shortcut android:shortcutId="meal_barcode" android:enabled="true"
+        android:icon="@android:drawable/ic_menu_search"
+        android:shortcutShortLabel="@string/shortcut_barcode">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nutriscan.app"
+            android:targetClass="com.nutriscan.app.MainActivity"
+            android:data="nutriscan://barcode" />
+    </shortcut>
+    <shortcut android:shortcutId="water_250" android:enabled="true"
+        android:icon="@android:drawable/ic_input_add"
+        android:shortcutShortLabel="@string/shortcut_water">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.nutriscan.app"
+            android:targetClass="com.nutriscan.app.MainActivity"
+            android:data="nutriscan://water" />
+    </shortcut>
+</shortcuts>

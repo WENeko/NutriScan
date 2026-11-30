@@ -524,11 +524,26 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
       setActiveTab("dashboard");
       return;
     }
-    if (intent.type === "scan") {
+    if (intent.type === "water") {
+      setActiveTab("dashboard");
+      const { error } = await supabase.from("water_logs").insert({
+        user_id: userId,
+        amount_ml: intent.amountMl,
+      });
+      if (error) toast({ title: "Eau non enregistrée", description: error.message, variant: "destructive" });
+      else {
+        window.dispatchEvent(new Event("nutriscan:water-updated"));
+        toast({ title: "+250 ml 💧" });
+      }
+      return;
+    }
+    if (intent.type === "scan" || intent.type === "barcode") {
       setActiveTab("dashboard");
       // Laisse le temps à MealInput de se monter avant de déclencher l'input fichier.
       setTimeout(() => {
-        window.dispatchEvent(new CustomEvent("nutriscan:scan", { detail: { source: intent.source } }));
+        window.dispatchEvent(new CustomEvent("nutriscan:scan", {
+          detail: { source: intent.type === "barcode" ? "barcode" : intent.source },
+        }));
       }, 350);
       return;
     }
@@ -544,7 +559,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
         toast({ title: "Échec de l'enregistrement", description: e?.message, variant: "destructive" });
       }
     }
-  }, [fetchData]);
+  }, [fetchData, userId]);
 
   useEffect(() => {
     void initWidgetDeepLinks();
@@ -552,6 +567,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     if (pending) void handleWidgetIntent(pending);
     const listener = (e: Event) => {
       const intent = (e as CustomEvent).detail as WidgetIntent;
+      consumePendingIntent();
       if (intent) void handleWidgetIntent(intent);
     };
     window.addEventListener(WIDGET_INTENT_EVENT, listener);

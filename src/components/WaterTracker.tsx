@@ -31,6 +31,9 @@ const WaterTracker: React.FC<WaterTrackerProps> = ({ userId, goal, sportCalories
 
   useEffect(() => {
     fetchToday();
+    const refresh = () => { void fetchToday(); };
+    window.addEventListener("nutriscan:water-updated", refresh);
+    return () => window.removeEventListener("nutriscan:water-updated", refresh);
   }, [fetchToday]);
 
   const handleAdd = async (ml: number) => {

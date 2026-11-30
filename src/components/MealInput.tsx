@@ -331,6 +331,14 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
   useEffect(() => {
     const onScanIntent = (e: Event) => {
+      if (resumeBusyRef.current) {
+        toast({ title: "Terminez le repas en cours avant d’ouvrir un autre accès rapide." });
+        return;
+      }
+      if ((e as CustomEvent).detail?.source === "barcode") {
+        setMode("barcode");
+        return;
+      }
       const src = (e as CustomEvent).detail?.source === "gallery" ? "gallery" : "camera";
       void startCapture(src);
     };

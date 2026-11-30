@@ -10,6 +10,8 @@ import { App } from "@capacitor/app";
 
 export type WidgetIntent =
   | { type: "scan"; source: "camera" | "gallery" }
+  | { type: "barcode" }
+  | { type: "water"; amountMl: 250 }
   | { type: "quicklog"; mealId: string }
   | { type: "dashboard" };
 
@@ -23,6 +25,8 @@ export function parseWidgetUrl(url: string): WidgetIntent | null {
     if (!url.startsWith("nutriscan://")) return null;
     const u = new URL(url);
     const host = u.host || u.pathname.replace(/\//g, "");
+    if (host === "barcode") return { type: "barcode" };
+    if (host === "water") return { type: "water", amountMl: 250 };
     if (host === "scan") {
       const source = u.searchParams.get("source") === "gallery" ? "gallery" : "camera";
       return { type: "scan", source };
