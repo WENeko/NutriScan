@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useDashboardLayout } from "@/hooks/useDashboardLayout";
 import { canHideWidget, canUseHalfWidth, segmentLayout, type DashboardWidgetId, type LayoutSurface, type WidgetLayout } from "@/lib/dashboardLayout";
 
-interface WidgetProps { id: DashboardWidgetId; title: string; children: React.ReactNode }
+interface WidgetProps { id: DashboardWidgetId; title: string; children: React.ReactNode; editAction?: React.ReactNode }
 export function DashboardWidget({ children }: WidgetProps) { return <>{children}</>; }
 
 function SortableWidget({ widget, config, editing, toggleHidden, toggleWidth, group, ungroup, rename, first, canGroup }: {
@@ -32,6 +32,7 @@ function SortableWidget({ widget, config, editing, toggleHidden, toggleWidth, gr
           <Button variant="ghost" size="icon" className="touch-none shrink-0" title={`Déplacer ${title}`} aria-label={`Déplacer ${title}`} {...attributes} {...listeners}><GripVertical /></Button>
           {canUseHalfWidth(config.id) && <Button variant="ghost" size="icon" title={config.half ? "Pleine largeur" : "Demi-largeur"} aria-label={`Largeur ${title}`} aria-pressed={config.half} onClick={() => toggleWidth(config.id)}>{config.half ? <RectangleHorizontal /> : <Columns2 />}</Button>}
           {canHideWidget(config.id) && <Button variant="ghost" size="icon" title={config.hidden ? `Afficher ${title}` : `Masquer ${title}`} aria-label={`Visibilité ${title}`} aria-pressed={!config.hidden} onClick={() => toggleHidden(config.id)}>{config.hidden ? <EyeOff /> : <Eye />}</Button>}
+          {widget.props.editAction}
           {config.folder ? <Button variant="ghost" size="icon" title="Sortir du dossier" aria-label={`Sortir ${title} du dossier`} onClick={() => ungroup(config.id)}><FolderMinus /></Button>
             : canGroup && <Button variant="ghost" size="icon" title="Grouper avec la carte précédente" aria-label={`Grouper ${title} avec la carte précédente`} onClick={() => group(config.id)}><FolderPlus /></Button>}
         </div>

@@ -27,6 +27,7 @@ import { useBackHandler } from "@/lib/backNavigation";
 import MicroGoalsEditor from "@/components/MicroGoalsEditor";
 import CyclingEditor from "@/components/CyclingEditor";
 import AdaptiveTdeeCard from "@/components/AdaptiveTdeeCard";
+import MealTargetsSettings from "@/components/MealTargetsSettings";
 import { DEFAULT_CYCLING, normalizeMultipliers, type CalorieCycling } from "@/utils/goals-calc";
 import { validateCustomNutrient, type CustomNutrientDef } from "@/utils/nutrients-helpers";
 import type { MicroOverrides } from "@/utils/nutrition-logic";
@@ -1152,6 +1153,11 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
             />
 
             <SportPresetPicker userId={userId} />
+
+            <section className="border-t border-border py-4">
+              <h2 className="font-display font-semibold text-base">Répartition par repas</h2>
+              <MealTargetsSettings userId={userId} />
+            </section>
 
             <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up" style={{ animationDelay: "70ms" }}>
               <div className="flex items-center justify-between gap-3">

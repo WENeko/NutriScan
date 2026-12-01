@@ -109,6 +109,7 @@
 - [x] Marqueurs de séances sur calories/macros/poids/masse grasse/masse musculaire, même sans pesée ; axes et zoom communs
 
 ## Prochaines étapes
+- [x] Cibles par repas dans les repas du jour, réglages accueil/profil et protéines réunies en g et g/kg ; tests et sauvegarde connectée vérifiés sur téléphone/ordinateur
 - [x] File hors-ligne locale photos/textes, reprise manuelle après reconnexion et conservation jusqu’à validation
 - [x] Reprise automatique de la file hors-ligne sans écraser un repas en cours ; 10 tests, parcours mobile connecté avec analyse simulée et sauvegarde réelle vérifiés
 - [x] Raccourcis applicatifs Android (photo, code-barres, +250 ml), sans dépendance supplémentaire

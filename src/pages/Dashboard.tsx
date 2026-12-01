@@ -16,6 +16,9 @@ import { calculateDailyQuality, qualityInputFromMeal, qualityNutrientMeasurement
 import CircularProgress from "@/components/CircularProgress";
 import MealInput from "@/components/MealInput";
 import MealHistory from "@/components/MealHistory";
+import MealTargetsSettings from "@/components/MealTargetsSettings";
+import { useMealTargets } from "@/hooks/useMealTargets";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import EvolutionPage from "@/components/EvolutionPage";
 import NutriLibrary from "@/components/NutriLibrary";
 import ProfilePage from "@/components/ProfilePage";
@@ -28,7 +31,7 @@ import { TooltipProvider } from "@/components/TooltipContext";
 import WeighinReminder from "@/components/WeighinReminder";
 import { autoSyncHealthData } from "@/services/health-connect";
 import { startHealthConnectAutoSync } from "@/services/healthConnectReconciler";
-import { Leaf, LogOut, User, TrendingUp, TrendingDown, Minus, ChevronDown, Heart, AlertTriangle, Smartphone, ArrowUpDown, ArrowUp, ArrowDown, Pencil, Check } from "lucide-react";
+import { Leaf, LogOut, User, TrendingUp, TrendingDown, Minus, ChevronDown, Heart, AlertTriangle, Smartphone, ArrowUpDown, ArrowUp, ArrowDown, Pencil, Check, Settings } from "lucide-react";
 import { applyFavoriteOrder, favoriteKey, loadFavoriteOrder, moveItem, saveFavoriteOrder } from "@/lib/favoriteOrder";
 import { startOfDay, startOfWeek, endOfWeek, format, isToday } from "date-fns";
 import BuildInfo from "@/components/BuildInfo";
@@ -69,6 +72,13 @@ interface Meal {
 
 const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const [editingLayout, setEditingLayout] = useState(false);
+  const { settings: mealTargetSettings } = useMealTargets(userId);
+  const [showMealTargetSettings, setShowMealTargetSettings] = useState(false);
+  const [mealTargetNow, setMealTargetNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setMealTargetNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [dayOverride, setDayOverride] = useState<DayType | null>(null);
   const [weekOverrides, setWeekOverrides] = useState<Record<string, DayType>>({});
   const [unplannedSession, setUnplannedSession] = useState<Date | null>(null);
@@ -795,8 +805,8 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                    </CircularProgress>
               </div>
 
-              {/* Macro remaining bars + protein/kg donut */}
-              <div className="flex justify-around mb-4">
+              {/* Three macro gauges, with both protein measures together */}
+              <div className="grid grid-cols-3 gap-2 mb-4">
                 {[
                    { label: "Protéines", value: todayTotals.proteins, max: goals.proteins, color: MACRO_COLORS.protein },
                    { label: "Glucides", value: todayTotals.carbs, max: goals.carbs, color: MACRO_COLORS.carb },
@@ -804,20 +814,12 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                 ].map((m) => (
                    <div key={m.label} className="flex flex-col items-center gap-1 min-w-0">
                     <CircularProgress value={m.value} max={m.max} size={64} strokeWidth={5} color={m.color} label="" unit="" />
-                     <span className="text-xs font-semibold">{Math.round(m.value)}g</span>
+                     <span className="text-xs font-semibold tabular-nums">{Math.round(m.value)}/{Math.round(m.max)} g</span>
                      {m.value > m.max && <span className="text-[10px] font-semibold text-destructive">+{Math.round(m.value - m.max)}g</span>}
                     <span className="text-[10px] text-muted-foreground">{m.label}</span>
+                    {m.label === "Protéines" && <span className="text-[10px] text-muted-foreground tabular-nums">{proteinPerKg.toFixed(1)}/{proteinPerKgMax.toFixed(1)} g/kg</span>}
                   </div>
                 ))}
-                {/* Protein per kg donut */}
-                <div className="flex flex-col items-center gap-1">
-                   <CircularProgress value={proteinPerKg} max={proteinPerKgMax} size={64} strokeWidth={5} color="hsl(var(--secondary))" label="" unit="">
-                     <span className="text-lg">💪</span>
-                   </CircularProgress>
-                  <span className="text-xs font-semibold">{proteinPerKg.toFixed(1)}/{proteinPerKgMax.toFixed(1)}</span>
-
-                  <span className="text-[10px] text-muted-foreground">g/kg</span>
-                </div>
               </div>
 
               <div className="space-y-3 border-t border-border py-3">
@@ -938,11 +940,13 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
             </DashboardWidget>
 
             {/* Today's meals */}
-            {todayMeals.length > 0 && (
-              <DashboardWidget id="today" title="Repas du jour">
+            {(todayMeals.length > 0 || mealTargetSettings.enabled || editingLayout) && (
+              <DashboardWidget id="today" title="Repas du jour" editAction={<Button variant="ghost" size="icon" className="text-muted-foreground/60" aria-label="Régler la répartition par repas" title="Répartition par repas" onClick={() => setShowMealTargetSettings(true)}><Settings className="h-4 w-4" /></Button>}>
               <section className="animate-fade-up" style={{ animationDelay: "150ms" }}>
-                <h2 className="font-display font-semibold text-base mb-3">Repas du jour</h2>
-                <MealHistory sportPreset={sportPreset} meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} microGoals={microGoals} customDefs={customNutrients} />
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h2 className="font-display font-semibold text-base">Repas du jour</h2>
+                </div>
+                <MealHistory sportPreset={sportPreset} meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} microGoals={microGoals} customDefs={customNutrients} mealTargets={{ settings: mealTargetSettings, goals, now: mealTargetNow }} />
               </section>
               </DashboardWidget>
             )}
@@ -1045,6 +1049,12 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
       </main>
 
       <BottomNav active={activeTab} onChange={setActiveTab} />
+      <Dialog open={showMealTargetSettings} onOpenChange={setShowMealTargetSettings}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Répartition par repas</DialogTitle></DialogHeader>
+          <MealTargetsSettings userId={userId} />
+        </DialogContent>
+      </Dialog>
     </div>
     </TooltipProvider>
   );

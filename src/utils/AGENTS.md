@@ -1,1 +1,2 @@
 - Adaptive TDEE stays pure in `adaptive-tdee.ts`: linear regression in kg/day over a 42-day window so any weigh-in rhythm works; it only informs and never changes goals automatically.
+- Keep meal splitting and same-day calorie carry in `meal-targets.ts`; share profile preferences through `useMealTargets` and render groups within MealHistory so meal actions retain their state.

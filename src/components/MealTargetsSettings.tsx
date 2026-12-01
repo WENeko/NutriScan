@@ -22,7 +22,7 @@ export default function MealTargetsSettings({ userId }: { userId: string }) {
     <div className="grid grid-cols-[minmax(0,1fr)_64px_64px] gap-2 items-center"><span className="text-xs text-muted-foreground">Repas</span><span className="text-xs text-muted-foreground">%</span><span className="text-xs text-muted-foreground">Dès (h)</span>
       {draft.slots.map((slot, index) => <div key={slot.id} className="contents">
         <Input aria-label={`Nom ${index + 1}`} value={slot.label} disabled={disabled} onChange={e => setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, label: e.target.value } : s) }))} />
-        <Input type="number" aria-label={`Part ${index + 1}`}  value={slot.percent}  min={0}  max={100}  disabled={disabled}  onChange={e => {    const val = parseFloat(e.target.value) || 0;   setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, percent: val } : s) }));}} />
+        <Input type="text" inputMode="decimal" aria-label={`Part ${index + 1}`} value={slot.percent} disabled={disabled} onFocus={e => e.target.select()} onChange={e => { const val = parseFloat(e.target.value.replace(",", ".")) || 0; setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, percent: val } : s) })); }} />
         <Input  type="number"  aria-label={`Heure ${index + 1}`}  value={slot.startHour}  min={0}  max={23}  disabled={disabled || index === 0}  onChange={e => {    const val = parseInt(e.target.value, 10) || 0;    setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, startHour: val } : s) }));}} />        
       </div>)}
     </div>

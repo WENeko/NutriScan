@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-01-meal-targets-and-protein-gauge",
+      "sections": [{ "title": "Repas du jour et protéines", "items": ["Répartition par repas activable depuis le profil ou les réglages des repas du jour en mode crayon : calories, macros et report optionnel des calories non consommées dans la journée. Les deux jauges de protéines sont réunies, avec les apports et cibles en grammes et en g/kg."] }]
+    },
+    {
       "id": "2026-11-30-android-app-shortcuts",
       "sections": [{ "title": "Raccourcis Android", "items": ["Un appui long sur l’icône NutriScan donne accès à la photo de repas, au scanner de code-barres et à l’ajout de 250 ml d’eau. Les accès photo et scanner préservent un repas déjà en cours."] }]
     },

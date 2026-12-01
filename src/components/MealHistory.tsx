@@ -25,6 +25,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import NumericInput from "./NumericInput";
 import NutritionQuality, { QualityBadge } from "./NutritionQuality";
@@ -40,6 +41,7 @@ import { buildStdNutrients, hydrateMealItem } from "@/utils/nutrients-helpers";
 import { MACRO_COLORS } from "@/lib/macro-colors";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import { resyncMealToHealthConnect, deleteMealFromHealthConnect, writeMealToHealthConnect } from "@/services/nutritionWriter";
+import { buildMealTargets, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
 
 
 
@@ -133,11 +135,12 @@ interface MealHistoryProps {
   groupByPeriod?: boolean;
   searchable?: boolean;
   sportPreset?: UserPreset;
+  mealTargets?: { settings: MealTargetSettings; goals: MealTargetTotals; now: Date };
 }
 
 type AddMode = "text" | "barcode";
 
-const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy" }) => {
+const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy", mealTargets }) => {
   const [quickActions] = useMealQuickActions();
   const menuActions = MEAL_ACTIONS.map((a) => a.value).filter((a) => !quickActions.includes(a));
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
@@ -798,7 +801,7 @@ const [searchQuery, setSearchQuery] = useState("");
     }
   };
 
-  if (meals.length === 0) {
+  if (meals.length === 0 && !mealTargets?.settings.enabled) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <Utensils className="w-10 h-10 mb-3 opacity-40" />
@@ -1141,7 +1144,24 @@ const [searchQuery, setSearchQuery] = useState("");
         </div>
       )}
 
-      {filteredMeals.length === 0 ? (
+      {mealTargets?.settings.enabled ? (
+        buildMealTargets(mealTargets.settings, mealTargets.goals, filteredMeals, mealTargets.now).map(slot => (
+          <div key={slot.id} className="space-y-2 border-t border-border pt-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h3 className="text-sm font-semibold break-words">{slot.label}</h3>
+              <span className={`text-xs tabular-nums ${slot.consumed.calories > slot.target.calories ? "text-destructive" : "text-muted-foreground"}`}>{Math.round(slot.consumed.calories)} / {Math.round(slot.target.calories)} kcal</span>
+            </div>
+            <Progress aria-label={`Calories ${slot.label}`} className="h-1.5 bg-muted" value={slot.target.calories > 0 ? Math.min(100, slot.consumed.calories / slot.target.calories * 100) : 0} />
+            {slot.reported > 0 && <p className="text-[10px] text-muted-foreground">Dont {Math.round(slot.reported)} kcal reportées</p>}
+            {mealTargets.settings.showMacros && <div className="grid grid-cols-3 gap-1 text-[10px] text-muted-foreground tabular-nums">
+              <span>P : {Math.round(slot.consumed.proteins)}/{Math.round(slot.target.proteins)} g</span>
+              <span>G : {Math.round(slot.consumed.carbs)}/{Math.round(slot.target.carbs)} g</span>
+              <span>L : {Math.round(slot.consumed.fats)}/{Math.round(slot.target.fats)} g</span>
+            </div>}
+            {slot.meals.map((meal, idx) => renderMealCard(meal, idx))}
+          </div>
+        ))
+      ) : filteredMeals.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
           <Utensils className="w-8 h-8 mb-2 opacity-40" />
           <p className="text-xs">{searchQuery ? "Aucun résultat" : "Aucun repas"}</p>
