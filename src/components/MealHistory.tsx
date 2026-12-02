@@ -41,7 +41,7 @@ import { buildStdNutrients, hydrateMealItem } from "@/utils/nutrients-helpers";
 import { MACRO_COLORS } from "@/lib/macro-colors";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import { resyncMealToHealthConnect, deleteMealFromHealthConnect, writeMealToHealthConnect } from "@/services/nutritionWriter";
-import { buildMealTargets, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
+import { buildMealTargets, currentSlotId, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
 
 
 
@@ -1145,12 +1145,15 @@ const [searchQuery, setSearchQuery] = useState("");
       )}
 
       {mealTargets?.settings.enabled ? (
-        buildMealTargets(mealTargets.settings, mealTargets.goals, filteredMeals, mealTargets.now).map(slot => (
-          <div key={slot.id} className="space-y-2 border-t border-border pt-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-sm font-semibold break-words">{slot.label}</h3>
+        buildMealTargets(mealTargets.settings, mealTargets.goals, filteredMeals, mealTargets.now).map(slot => {
+          const isCurrent = slot.id === currentSlotId(mealTargets.settings.slots, mealTargets.now);
+          return (
+          // Remount when the active slot changes so only the current slot opens by default.
+          <details key={`${slot.id}-${isCurrent}`} open={isCurrent} className="group space-y-2 border-t border-border pt-3">
+            <summary className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <h3 className="text-sm font-semibold break-words flex items-center gap-1"><ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />{slot.label} <span className="text-[10px] font-normal text-muted-foreground">({slot.meals.length})</span></h3>
               <span className={`text-xs tabular-nums ${slot.consumed.calories > slot.target.calories ? "text-destructive" : "text-muted-foreground"}`}>{Math.round(slot.consumed.calories)} / {Math.round(slot.target.calories)} kcal</span>
-            </div>
+            </summary>
             <Progress aria-label={`Calories ${slot.label}`} className="h-1.5 bg-muted" value={slot.target.calories > 0 ? Math.min(100, slot.consumed.calories / slot.target.calories * 100) : 0} />
             {slot.reported > 0 && <p className="text-[10px] text-muted-foreground">Dont {Math.round(slot.reported)} kcal reportées</p>}
             {mealTargets.settings.showMacros && <div className="grid grid-cols-3 gap-1 text-[10px] text-muted-foreground tabular-nums">
@@ -1159,8 +1162,8 @@ const [searchQuery, setSearchQuery] = useState("");
               <span>L : {Math.round(slot.consumed.fats)}/{Math.round(slot.target.fats)} g</span>
             </div>}
             {slot.meals.map((meal, idx) => renderMealCard(meal, idx))}
-          </div>
-        ))
+          </details>
+        );})
       ) : filteredMeals.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
           <Utensils className="w-8 h-8 mb-2 opacity-40" />

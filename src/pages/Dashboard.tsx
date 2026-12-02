@@ -644,6 +644,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const trendPercent = Math.abs(Math.round((trendDiff / goals.calories) * 100));
   
   const proteinPerKg = weight > 0 ? todayTotals.proteins / weight : 0;
+  const [showProteinPerKg, setShowProteinPerKg] = useState(() => localStorage.getItem("nutriscan:protein-per-kg") !== "0");
   // Cible g/kg dynamique : dérivée de l'objectif protéines réel et du poids actuel
   const proteinPerKgMax = weight > 0 && goals.proteins > 0
     ? Math.round((goals.proteins / weight) * 10) / 10
@@ -817,7 +818,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                      <span className="text-xs font-semibold tabular-nums">{Math.round(m.value)}/{Math.round(m.max)} g</span>
                      {m.value > m.max && <span className="text-[10px] font-semibold text-destructive">+{Math.round(m.value - m.max)}g</span>}
                     <span className="text-[10px] text-muted-foreground">{m.label}</span>
-                    {m.label === "Protéines" && <span className="text-[10px] text-muted-foreground tabular-nums">{proteinPerKg.toFixed(1)}/{proteinPerKgMax.toFixed(1)} g/kg</span>}
+                    {m.label === "Protéines" && <button type="button" aria-label="Afficher ou masquer le ratio g/kg" onClick={() => setShowProteinPerKg(v => { localStorage.setItem("nutriscan:protein-per-kg", v ? "0" : "1"); return !v; })} className={`text-[10px] tabular-nums rounded-full px-1.5 ${showProteinPerKg ? (proteinPerKg >= proteinPerKgMax ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground") : "text-muted-foreground/60"}`}>💪{showProteinPerKg && ` ${proteinPerKg.toFixed(1)}/${proteinPerKgMax.toFixed(1)} g/kg`}</button>}
                   </div>
                 ))}
               </div>

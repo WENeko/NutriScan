@@ -39,3 +39,12 @@ describe("meal target preferences and same-day allocation", () => {
     expect(cycled.calories).toBe(2400);
   });
 });
+import { currentSlotId as cs, validSlots as vs, MEAL_PRESETS as MP } from "./meal-targets";
+describe("minute-precise slots", () => {
+  const slots = [{ ...MP.three[0] }, { ...MP.three[1], startHour: 12.25 }, { ...MP.three[2] }];
+  it("accepts minute starts and picks the active slot", () => {
+    expect(vs(slots)).toBe(true);
+    expect(cs(slots, new Date(2026, 0, 1, 12, 10))).toBe("breakfast");
+    expect(cs(slots, new Date(2026, 0, 1, 12, 15))).toBe("lunch");
+  });
+});

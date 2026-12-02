@@ -12,7 +12,7 @@ import kotlin.math.min
 /**
  * Rendu du widget « Aperçu Macros du Jour » : reprend exactement les codes
  * visuels du dashboard de la page d'accueil (anneau kcal restantes + 3 anneaux
- * macros + jauge 💪 g/kg), avec les couleurs synchronisées depuis l'app.
+ * macros, 💪 intégré à la protéine), avec les couleurs synchronisées depuis l'app.
  */
 object MacrosWidgetRenderer {
 
@@ -47,26 +47,19 @@ object MacrosWidgetRenderer {
       Macro("Lipides", s.fatConsumed, s.fatTarget, t.fat),
     )
 
-    val slots = 4
-    val slotW = W / slots.toFloat()
+    // 3 anneaux comme le dashboard : la protéine porte sa double lecture (💪 + % de cible)
+    val slotW = W / 3f
     val my = 330f
-    val mr = 42f
+    val mr = 48f
 
     macros.forEachIndexed { i, m ->
       val mx = slotW * (i + 0.5f)
-      drawRing(c, mx, my, mr, 11f, t.surface, m.color, ratio(m.consumed, m.target))
+      drawRing(c, mx, my, mr, 12f, t.surface, m.color, ratio(m.consumed, m.target))
       val rest = max(0, m.target - m.consumed)
+      if (i == 0) drawText(c, "💪 ${pct(ratio(m.consumed, m.target))}%", mx, my + 9f, 24f, t.foreground)
       drawText(c, "${rest}g", mx, my + mr + 32f, 24f, t.foreground, bold = true)
       drawText(c, m.label, mx, my + mr + 58f, 20f, t.mutedForeground)
     }
-
-    // 4e emplacement : jauge 💪 g/kg (secondaire), comme sur le dashboard
-    val gx = slotW * 3.5f
-    val perKgRatio = ratio(s.proteinConsumed, s.proteinTarget)
-    drawRing(c, gx, my, mr, 11f, t.surface, t.secondary, perKgRatio)
-    drawText(c, "💪", gx, my + 12f, 34f, t.foreground)
-    drawText(c, "${pct(perKgRatio)}%", gx, my + mr + 32f, 24f, t.foreground, bold = true)
-    drawText(c, "protéines", gx, my + mr + 58f, 20f, t.mutedForeground)
 
     return bmp
   }

@@ -7,7 +7,7 @@ export const MEAL_PRESETS: Record<string, MealSlot[]> = {
 };
 export const DEFAULT_MEAL_TARGETS: MealTargetSettings = { enabled: false, showMacros: true, carryCalories: true, slots: MEAL_PRESETS.three };
 export function validSlots(slots: MealSlot[]): boolean {
-  return slots.length >= 2 && slots.length <= 6 && new Set(slots.map(s => s.id)).size === slots.length && slots.every((s, i) => typeof s.label === "string" && s.label.trim().length > 0 && Number.isFinite(s.percent) && s.percent >= 0 && s.percent <= 100 && Number.isInteger(s.startHour) && s.startHour >= 0 && s.startHour <= 23 && (i === 0 ? s.startHour === 0 : s.startHour > slots[i - 1].startHour)) && Math.abs(slots.reduce((sum, s) => sum + s.percent, 0) - 100) < 0.001;
+  return slots.length >= 2 && slots.length <= 6 && new Set(slots.map(s => s.id)).size === slots.length && slots.every((s, i) => typeof s.label === "string" && s.label.trim().length > 0 && Number.isFinite(s.percent) && s.percent >= 0 && s.percent <= 100 && Number.isFinite(s.startHour) && s.startHour >= 0 && s.startHour < 24 && (i === 0 ? s.startHour === 0 : s.startHour > slots[i - 1].startHour)) && Math.abs(slots.reduce((sum, s) => sum + s.percent, 0) - 100) < 0.001;
 }
 export function normalizeMealTargets(value: unknown): MealTargetSettings {
   if (!value || typeof value !== "object") return DEFAULT_MEAL_TARGETS;
@@ -16,16 +16,19 @@ export function normalizeMealTargets(value: unknown): MealTargetSettings {
 }
 export interface MealTargetTotals { calories: number; proteins: number; carbs: number; fats: number }
 export interface TargetMeal { timestamp: string; total_calories: number; total_proteins: number; total_carbs: number; total_fats: number }
+/** Local clock as fractional hours, so slot starts can carry minutes (6.5 = 06:30). */
+export const hourOf = (d: Date) => d.getHours() + d.getMinutes() / 60;
+export const currentSlotId = (slots: MealSlot[], now = new Date()) => [...slots].reverse().find(s => hourOf(now) >= s.startHour)?.id;
 const numeric = (n: number) => Number.isFinite(n) ? Math.max(0, n) : 0;
 export function buildMealTargets<T extends TargetMeal>(settings: MealTargetSettings, goals: MealTargetTotals, meals: T[], now = new Date()) {
   let carry = 0;
   return settings.slots.map((slot, index) => {
     const next = settings.slots[index + 1];
-    const entries = meals.filter(meal => { const d = new Date(meal.timestamp); return d.toDateString() === now.toDateString() && d.getHours() >= slot.startHour && d.getHours() < (next?.startHour ?? 24); });
+    const entries = meals.filter(meal => { const d = new Date(meal.timestamp); return d.toDateString() === now.toDateString() && hourOf(d) >= slot.startHour && hourOf(d) < (next?.startHour ?? 24); });
     const consumed = entries.reduce((sum, m) => ({ calories: sum.calories + numeric(m.total_calories), proteins: sum.proteins + numeric(m.total_proteins), carbs: sum.carbs + numeric(m.total_carbs), fats: sum.fats + numeric(m.total_fats) }), { calories: 0, proteins: 0, carbs: 0, fats: 0 });
     const reported = settings.carryCalories ? carry : 0;
     const target = { calories: numeric(goals.calories) * slot.percent / 100 + reported, proteins: numeric(goals.proteins) * slot.percent / 100, carbs: numeric(goals.carbs) * slot.percent / 100, fats: numeric(goals.fats) * slot.percent / 100 };
-    carry = next && now.getHours() >= next.startHour ? Math.max(0, target.calories - consumed.calories) : 0;
+    carry = next && hourOf(now) >= next.startHour ? Math.max(0, target.calories - consumed.calories) : 0;
     return { ...slot, meals: entries, consumed, target, reported };
   });
 }

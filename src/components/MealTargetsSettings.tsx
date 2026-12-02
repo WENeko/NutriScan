@@ -23,7 +23,7 @@ export default function MealTargetsSettings({ userId }: { userId: string }) {
       {draft.slots.map((slot, index) => <div key={slot.id} className="contents">
         <Input aria-label={`Nom ${index + 1}`} value={slot.label} disabled={disabled} onChange={e => setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, label: e.target.value } : s) }))} />
         <Input type="text" inputMode="decimal" aria-label={`Part ${index + 1}`} value={slot.percent} disabled={disabled} onFocus={e => e.target.select()} onChange={e => { const val = parseFloat(e.target.value.replace(",", ".")) || 0; setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, percent: val } : s) })); }} />
-        <Input  type="number"  aria-label={`Heure ${index + 1}`}  value={slot.startHour}  min={0}  max={23}  disabled={disabled || index === 0}  onChange={e => {    const val = parseInt(e.target.value, 10) || 0;    setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, startHour: val } : s) }));}} />        
+        <Input  type="time"  step={60}  aria-label={`Heure ${index + 1}`}  value={`${String(Math.floor(slot.startHour)).padStart(2, "0")}:${String(Math.round((slot.startHour % 1) * 60)).padStart(2, "0")}`}  disabled={disabled || index === 0}  onChange={e => {    const [h, m] = e.target.value.split(":").map(Number);    const val = (h || 0) + (m || 0) / 60;    setDraft(d => ({ ...d, slots: d.slots.map((s, i) => i === index ? { ...s, startHour: val } : s) }));}} />        
       </div>)}
     </div>
     <p className={`text-xs ${validSlots(draft.slots) ? "text-muted-foreground" : "text-destructive"}`}>Total : {Number(total.toFixed(2))} / 100 % · heures croissantes, premier créneau à 0 h</p>

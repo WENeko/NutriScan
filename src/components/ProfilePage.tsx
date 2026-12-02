@@ -470,43 +470,18 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
     try {
       const { error } = await supabase
         .from("profiles")
-        .update({
-          height_cm: height,
-          age,
-          gender,
-          activity_level: activityLevel,
-          bmr,
-          date_of_birth: dateOfBirth || null,
-          water_goal_ml: waterGoal,
-          target_weight_kg: targetWeight || null,
-          target_body_fat_percent: targetBodyFat || null,
-          target_muscle_mass_kg: targetMuscleMass || null,
-          bmr_method: bmrMethod,
-          weighin_frequency: weighinFrequency,
-          weighin_day: weighinDay,
-          weighin_hour: weighinHour,
-          weighin_minute: weighinMinute,
-          morphotype: morphotype || null,
-          mass_gain_phase: massGainPhase || null,
-          goals_mode: goalsMode,
-          is_athlete: isAthlete,
-          is_smoker: isSmoker,
-          is_pregnant: isPregnant,
-          is_menopausal: isMenopausal,
-          expert_mode: expertMode,
-          micro_overrides: microOverrides as any,
-          sport_allowed_sources: sportAllowedSources as any,
-          phase_adjust_mode: phaseAdjustMode,
-          phase_adjust_value: phaseAdjustValue,
-          ai_coach_prompt: goalsMode === "ai_coach" ? aiPrompt : null,
-          calorie_cycling: calorieCycling as any,
-          goals: { ...targets, goalType } as any,
-        } as any)
+        .update(({
+          identity: { height_cm: height, age, gender, bmr, date_of_birth: dateOfBirth || null, target_weight_kg: targetWeight || null, target_body_fat_percent: targetBodyFat || null, target_muscle_mass_kg: targetMuscleMass || null, morphotype: morphotype || null },
+          health: { water_goal_ml: waterGoal, is_athlete: isAthlete, is_smoker: isSmoker, is_pregnant: isPregnant, is_menopausal: isMenopausal, sport_allowed_sources: sportAllowedSources as any },
+          settings: { weighin_frequency: weighinFrequency, weighin_day: weighinDay, weighin_hour: weighinHour, weighin_minute: weighinMinute },
+          goals: { activity_level: activityLevel, bmr, bmr_method: bmrMethod, mass_gain_phase: massGainPhase || null, goals_mode: goalsMode, expert_mode: expertMode, micro_overrides: microOverrides as any, phase_adjust_mode: phaseAdjustMode, phase_adjust_value: phaseAdjustValue, ai_coach_prompt: goalsMode === "ai_coach" ? aiPrompt : null, calorie_cycling: calorieCycling as any, goals: { ...targets, goalType } as any },
+        } as Record<string, any>)[subPage ?? ""] ?? { updated_at: new Date().toISOString() }
         .eq("user_id", userId);
       if (error) throw error;
 
       const today = format(new Date(), "yyyy-MM-dd");
-
+      // Only the nutrition page may snapshot goals; other pages save their own fields only.
+      if (subPage === "goals") {
       const goalsSnap: any = {
         user_id: userId,
         recorded_at: today,
@@ -520,6 +495,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
       await supabase
         .from("goals_history")
         .upsert(goalsSnap, { onConflict: "user_id,recorded_at" });
+      }
 
       toast({ title: "Profil sauvegardé !" });
       onBack();
