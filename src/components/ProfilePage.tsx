@@ -475,7 +475,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
           health: { water_goal_ml: waterGoal, is_athlete: isAthlete, is_smoker: isSmoker, is_pregnant: isPregnant, is_menopausal: isMenopausal, sport_allowed_sources: sportAllowedSources as any },
           settings: { weighin_frequency: weighinFrequency, weighin_day: weighinDay, weighin_hour: weighinHour, weighin_minute: weighinMinute },
           goals: { activity_level: activityLevel, bmr, bmr_method: bmrMethod, mass_gain_phase: massGainPhase || null, goals_mode: goalsMode, expert_mode: expertMode, micro_overrides: microOverrides as any, phase_adjust_mode: phaseAdjustMode, phase_adjust_value: phaseAdjustValue, ai_coach_prompt: goalsMode === "ai_coach" ? aiPrompt : null, calorie_cycling: calorieCycling as any, goals: { ...targets, goalType } as any },
-        } as Record<string, any>)[subPage ?? ""] ?? { updated_at: new Date().toISOString() }
+        } as Record<string, any>)[subPage ?? ""] ?? { updated_at: new Date().toISOString() })
         .eq("user_id", userId);
       if (error) throw error;
 
