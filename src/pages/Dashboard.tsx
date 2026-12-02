@@ -125,6 +125,13 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const [todayMicros, setTodayMicros] = useState<Record<string, number>>({});
   const [weekMicros, setWeekMicros] = useState<Record<string, number>>({});
   const hasUpdate = useHasUpdate();
+  const SPORT_EMOJIS: Record<UserPreset, string> = {
+    hypertrophy: "💪",
+    cut: "⚡",
+    endurance: "🏃",
+    health: "🥗",
+  };
+  
   
   // État IA : onboarding (nouvel utilisateur) + rappel si aucune IA fonctionnelle.
   const [aiReady, setAiReady] = useState(true);
@@ -809,19 +816,55 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
               {/* Three macro gauges, with both protein measures together */}
               <div className="grid grid-cols-3 gap-2 mb-4">
                 {[
-                   { label: "Protéines", value: todayTotals.proteins, max: goals.proteins, color: MACRO_COLORS.protein },
-                   { label: "Glucides", value: todayTotals.carbs, max: goals.carbs, color: MACRO_COLORS.carb },
-                   { label: "Lipides", value: todayTotals.fats, max: goals.fats, color: MACRO_COLORS.fat },
-                ].map((m) => (
-                   <div key={m.label} className="flex flex-col items-center gap-1 min-w-0">
-                    <CircularProgress value={m.value} max={m.max} size={64} strokeWidth={5} color={m.color} label="" unit="" />
-                     <span className="text-xs font-semibold tabular-nums">{Math.round(m.value)}/{Math.round(m.max)} g</span>
-                     {m.value > m.max && <span className="text-[10px] font-semibold text-destructive">+{Math.round(m.value - m.max)}g</span>}
-                    <span className="text-[10px] text-muted-foreground">{m.label}</span>
-                    {m.label === "Protéines" && <button type="button" aria-label="Afficher ou masquer le ratio g/kg" onClick={() => setShowProteinPerKg(v => { localStorage.setItem("nutriscan:protein-per-kg", v ? "0" : "1"); return !v; })} className={`text-[10px] tabular-nums rounded-full px-1.5 ${showProteinPerKg ? (proteinPerKg >= proteinPerKgMax ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground") : "text-muted-foreground/60"}`}>💪{showProteinPerKg && ` ${proteinPerKg.toFixed(1)}/${proteinPerKgMax.toFixed(1)} g/kg`}</button>}
-                  </div>
-                ))}
+                  { label: "Protéines", value: todayTotals.proteins, max: goals.proteins, color: MACRO_COLORS.protein },
+                  { label: "Glucides", value: todayTotals.carbs, max: goals.carbs, color: MACRO_COLORS.carb },
+                  { label: "Lipides", value: todayTotals.fats, max: goals.fats, color: MACRO_COLORS.fat },
+                ].map((m) => {
+                  const isProtein = m.label === "Protéines";
+                  const sportIcon = SPORT_EMOJIS[sportPreset] || "💪";
+
+                  return (
+                    <div
+                      key={m.label}
+                      className={`flex flex-col items-center gap-1 min-w-0 ${isProtein ? "cursor-pointer select-none" : ""}`}
+                      onClick={isProtein ? () => setShowProteinPerKg(v => {
+                        localStorage.setItem("nutriscan:protein-per-kg", v ? "0" : "1");
+                        return !v;
+                      }) : undefined}
+                    >
+                      <CircularProgress value={m.value} max={m.max} size={64} strokeWidth={5} color={m.color} label="" unit="">
+                        {/* L'icône de sport apparaît au centre uniquement en mode g/kg */}
+                        {isProtein && showProteinPerKg && (
+                          <span className="text-base select-none leading-none animate-in fade-in zoom-in-75 duration-200">
+                            {sportIcon}
+                          </span>
+                        )}
+                      </CircularProgress>
+
+                      {/* Valeur principale */}
+                      <span className="text-xs font-semibold tabular-nums text-center">
+                        {isProtein && showProteinPerKg
+                          ? `${proteinPerKg.toFixed(1)}/${proteinPerKgMax.toFixed(1)} g/kg`
+                          : `${Math.round(m.value)}/${Math.round(m.max)} g`}
+                      </span>
+
+                      {/* Valeur secondaire : surplus ou unité alternative */}
+                      {m.value > m.max ? (
+                        <span className="text-[10px] font-semibold text-destructive">+{Math.round(m.value - m.max)}g</span>
+                      ) : isProtein ? (
+                        <span className="text-[10px] text-muted-foreground/80 tabular-nums">
+                          {showProteinPerKg
+                            ? `${Math.round(m.value)}/${Math.round(m.max)} g`
+                            : `${sportIcon} ${proteinPerKg.toFixed(1)}/${proteinPerKgMax.toFixed(1)} g/kg`}
+                        </span>
+                      ) : null}
+
+                      <span className="text-[10px] text-muted-foreground">{m.label}</span>
+                    </div>
+                  );
+                })}
               </div>
+
 
               <div className="space-y-3 border-t border-border py-3">
                 <QualityBadge {...dailyQuality} />
