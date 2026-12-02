@@ -26,6 +26,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           api_type?: string
           base_url: string
@@ -64,6 +65,7 @@ export type Database = {
           user_id: string
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           active_calories_kcal?: number | null
           body_fat_percent?: number | null
@@ -101,6 +103,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -129,13 +132,14 @@ export type Database = {
           fats_per_100g: number
           id: string
           name: string
-          nutrients_custom: Json
-          nutrients_std: Json
+          nutrients_custom: NonNullable<Json>
+          nutrients_std: NonNullable<Json>
           proteins_per_100g: number
           serving_size_g: number
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           brand?: string | null
@@ -145,8 +149,8 @@ export type Database = {
           fats_per_100g?: number
           id?: string
           name: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins_per_100g?: number
           serving_size_g?: number
           updated_at?: string
@@ -161,8 +165,8 @@ export type Database = {
           fats_per_100g?: number
           id?: string
           name?: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins_per_100g?: number
           serving_size_g?: number
           updated_at?: string
@@ -183,6 +187,7 @@ export type Database = {
           source: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           calories?: number
           carbs?: number
@@ -218,14 +223,15 @@ export type Database = {
           meal_id: string
           micro_sources: Json | null
           name: string
-          nutrients_custom: Json
-          nutrients_std: Json
+          nutrients_custom: NonNullable<Json>
+          nutrients_std: NonNullable<Json>
           proteins: number | null
           quantity: string | null
           unit_count: number | null
           unit_label: string | null
           unit_weight_g: number | null
         }
+        ComputedFields: never
         Insert: {
           calories?: number | null
           carbs?: number | null
@@ -234,8 +240,8 @@ export type Database = {
           meal_id: string
           micro_sources?: Json | null
           name: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins?: number | null
           quantity?: string | null
           unit_count?: number | null
@@ -250,8 +256,8 @@ export type Database = {
           meal_id?: string
           micro_sources?: Json | null
           name?: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins?: number | null
           quantity?: string | null
           unit_count?: number | null
@@ -293,6 +299,7 @@ export type Database = {
           user_id: string
           workout_context_locked: boolean
         }
+        ComputedFields: never
         Insert: {
           capture_distance_m?: number | null
           confidence_score?: number | null
@@ -358,6 +365,7 @@ export type Database = {
           key: string
           label: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_order?: number
@@ -379,15 +387,15 @@ export type Database = {
           ai_coach_prompt: string | null
           bmr: number | null
           bmr_method: string | null
-          calorie_cycling: Json
+          calorie_cycling: NonNullable<Json>
           created_at: string
-          custom_charts: Json
-          custom_nutrients: Json
+          custom_charts: NonNullable<Json>
+          custom_nutrients: NonNullable<Json>
           date_of_birth: string | null
           email: string | null
           expert_mode: boolean
           gender: string | null
-          goals: Json
+          goals: NonNullable<Json>
           goals_mode: string
           height_cm: number | null
           id: string
@@ -399,11 +407,11 @@ export type Database = {
           lovable_ai_enabled: boolean
           mass_gain_phase: string | null
           meal_targets: Json | null
-          micro_overrides: Json
+          micro_overrides: NonNullable<Json>
           morphotype: string | null
           phase_adjust_mode: string
           phase_adjust_value: number
-          routing_config: Json
+          routing_config: NonNullable<Json>
           selected_ai_model: string | null
           selected_ai_provider_id: string | null
           sport_allowed_sources: string[]
@@ -420,21 +428,22 @@ export type Database = {
           weighin_minute: number | null
           workout_windows: Json | null
         }
+        ComputedFields: never
         Insert: {
           activity_level?: string | null
           age?: number | null
           ai_coach_prompt?: string | null
           bmr?: number | null
           bmr_method?: string | null
-          calorie_cycling?: Json
+          calorie_cycling?: NonNullable<Json>
           created_at?: string
-          custom_charts?: Json
-          custom_nutrients?: Json
+          custom_charts?: NonNullable<Json>
+          custom_nutrients?: NonNullable<Json>
           date_of_birth?: string | null
           email?: string | null
           expert_mode?: boolean
           gender?: string | null
-          goals?: Json
+          goals?: NonNullable<Json>
           goals_mode?: string
           height_cm?: number | null
           id?: string
@@ -446,11 +455,11 @@ export type Database = {
           lovable_ai_enabled?: boolean
           mass_gain_phase?: string | null
           meal_targets?: Json | null
-          micro_overrides?: Json
+          micro_overrides?: NonNullable<Json>
           morphotype?: string | null
           phase_adjust_mode?: string
           phase_adjust_value?: number
-          routing_config?: Json
+          routing_config?: NonNullable<Json>
           selected_ai_model?: string | null
           selected_ai_provider_id?: string | null
           sport_allowed_sources?: string[]
@@ -473,15 +482,15 @@ export type Database = {
           ai_coach_prompt?: string | null
           bmr?: number | null
           bmr_method?: string | null
-          calorie_cycling?: Json
+          calorie_cycling?: NonNullable<Json>
           created_at?: string
-          custom_charts?: Json
-          custom_nutrients?: Json
+          custom_charts?: NonNullable<Json>
+          custom_nutrients?: NonNullable<Json>
           date_of_birth?: string | null
           email?: string | null
           expert_mode?: boolean
           gender?: string | null
-          goals?: Json
+          goals?: NonNullable<Json>
           goals_mode?: string
           height_cm?: number | null
           id?: string
@@ -493,11 +502,11 @@ export type Database = {
           lovable_ai_enabled?: boolean
           mass_gain_phase?: string | null
           meal_targets?: Json | null
-          micro_overrides?: Json
+          micro_overrides?: NonNullable<Json>
           morphotype?: string | null
           phase_adjust_mode?: string
           phase_adjust_value?: number
-          routing_config?: Json
+          routing_config?: NonNullable<Json>
           selected_ai_model?: string | null
           selected_ai_provider_id?: string | null
           sport_allowed_sources?: string[]
@@ -524,11 +533,12 @@ export type Database = {
           fats_per_100g: number
           id: string
           name: string
-          nutrients_custom: Json
-          nutrients_std: Json
+          nutrients_custom: NonNullable<Json>
+          nutrients_std: NonNullable<Json>
           proteins_per_100g: number
           weight_g: number
         }
+        ComputedFields: never
         Insert: {
           carbs_per_100g?: number
           created_at?: string
@@ -536,8 +546,8 @@ export type Database = {
           fats_per_100g?: number
           id?: string
           name: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins_per_100g?: number
           weight_g?: number
         }
@@ -548,8 +558,8 @@ export type Database = {
           fats_per_100g?: number
           id?: string
           name?: string
-          nutrients_custom?: Json
-          nutrients_std?: Json
+          nutrients_custom?: NonNullable<Json>
+          nutrients_std?: NonNullable<Json>
           proteins_per_100g?: number
           weight_g?: number
         }
@@ -575,6 +585,7 @@ export type Database = {
           start_time: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration_minutes?: number | null
@@ -611,6 +622,7 @@ export type Database = {
           user_id: string
           value_kcal: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_time: string
@@ -641,6 +653,7 @@ export type Database = {
           local_date: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           day_type: string
           local_date: string
@@ -659,6 +672,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           gemini_api_key?: string | null
           updated_at?: string
@@ -681,6 +695,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string | null
           base_url?: string | null
@@ -716,6 +731,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -738,6 +754,7 @@ export type Database = {
           logged_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_ml?: number
           created_at?: string
