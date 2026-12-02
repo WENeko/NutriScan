@@ -94,6 +94,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const [favoriteMeals, setFavoriteMeals] = useState<Meal[]>([]);
   const [showProfile, setShowProfile] = useState(false);
   const [showDataSources, setShowDataSources] = useState(false);
+  const [showProteinPerKg, setShowProteinPerKg] = useState(() => localStorage.getItem("nutriscan:protein-per-kg") !== "0");
   const [showFavorites, setShowFavorites] = useState(false);
   const [reorderFavorites, setReorderFavorites] = useState(false);
   const moveFavorite = (index: number, delta: number) => {
@@ -644,8 +645,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const trendPercent = Math.abs(Math.round((trendDiff / goals.calories) * 100));
   
   const proteinPerKg = weight > 0 ? todayTotals.proteins / weight : 0;
-  const [showProteinPerKg, setShowProteinPerKg] = useState(() => localStorage.getItem("nutriscan:protein-per-kg") !== "0");
-  // Cible g/kg dynamique : dérivée de l'objectif protéines réel et du poids actuel
+    // Cible g/kg dynamique : dérivée de l'objectif protéines réel et du poids actuel
   const proteinPerKgMax = weight > 0 && goals.proteins > 0
     ? Math.round((goals.proteins / weight) * 10) / 10
     : proteinTargetPerKg;
