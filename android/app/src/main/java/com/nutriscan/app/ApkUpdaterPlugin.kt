@@ -1,29 +1,22 @@
 package com.nutriscan.app
 
-import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import android.os.Environment
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
-/**
- * Télécharge un APK de mise à jour (GitHub Releases) puis lance l'écran
- * d'installation d'Android. L'utilisateur doit autoriser une fois
- * l'installation depuis NutriScan (« sources inconnues »).
- */
+/** Android owns the download; installation is always initiated by the user. */
 @CapacitorPlugin(name = "ApkUpdater")
 class ApkUpdaterPlugin : Plugin() {
 
-  /** true si l'appli peut déclencher une installation d'APK. */
   @PluginMethod
   fun canInstall(call: PluginCall) {
     val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -32,110 +25,80 @@ class ApkUpdaterPlugin : Plugin() {
     call.resolve(JSObject().put("allowed", allowed))
   }
 
-  /** Ouvre les réglages Android pour autoriser l'installation d'applis. */
   @PluginMethod
   fun openInstallSettings(call: PluginCall) {
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val intent = Intent(
+        context.startActivity(Intent(
           Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
           Uri.parse("package:${context.packageName}")
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       }
       call.resolve()
-    } catch (t: Throwable) {
-      call.reject(t.message ?: "Impossible d'ouvrir les réglages", null as String?)
+    } catch (t: Exception) {
+      call.reject(t.message ?: "Impossible d'ouvrir les réglages")
     }
   }
 
   @PluginMethod
   fun downloadAndInstall(call: PluginCall) {
     val url = call.getString("url")
-    if (url.isNullOrBlank()) {
-      call.reject("url requise")
+    val uri = url?.let { Uri.parse(it) }
+    if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank()) {
+      call.reject("Une URL HTTPS valide est requise")
       return
     }
-    val fileName = call.getString("fileName") ?: "nutriscan-update.apk"
-
-    Thread {
-      try {
-        val dir = File(context.cacheDir, "updates").apply {
-          mkdirs()
-          listFiles()?.forEach { it.delete() }
-        }
-        val target = File(dir, fileName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-
-        var current = URL(url)
-        var conn: HttpURLConnection
-        var redirects = 0
-        while (true) {
-          conn = (current.openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            connectTimeout = 20000
-            readTimeout = 60000
-            setRequestProperty("Accept", "application/octet-stream")
-          }
-          val code = conn.responseCode
-          if (code in 301..308 && redirects < 5) {
-            val next = conn.getHeaderField("Location")
-            conn.disconnect()
-            if (next.isNullOrBlank()) throw IllegalStateException("Redirection invalide")
-            current = URL(current, next)
-            redirects++
-            continue
-          }
-          if (code !in 200..299) {
-            val msg = "Téléchargement refusé (HTTP $code)"
-            conn.disconnect()
-            throw IllegalStateException(msg)
-          }
-          break
-        }
-
-        val total = conn.contentLengthLong
-        var downloaded = 0L
-        var lastPercent = -1
-        conn.inputStream.use { input ->
-          target.outputStream().use { output ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-              val read = input.read(buffer)
-              if (read <= 0) break
-              output.write(buffer, 0, read)
-              downloaded += read
-              if (total > 0) {
-                val percent = ((downloaded * 100) / total).toInt()
-                if (percent != lastPercent) {
-                  lastPercent = percent
-                  notifyListeners(
-                    "downloadProgress",
-                    JSObject().put("percent", percent).put("downloaded", downloaded).put("total", total)
-                  )
-                }
+    try {
+      val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+      val prefs = context.getSharedPreferences("apk-updater", Context.MODE_PRIVATE)
+      val previous = prefs.getLong("download-id", -1L)
+      if (previous != -1L && prefs.getString("url", null) == url) {
+        manager.query(DownloadManager.Query().setFilterById(previous))?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+              val downloaded = manager.getUriForDownloadedFile(previous)
+              if (downloaded != null) {
+                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                  setDataAndType(downloaded, "application/vnd.android.package-archive")
+                  addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                call.resolve(JSObject().put("queued", false))
+                return
               }
+            } else if (status == DownloadManager.STATUS_PENDING ||
+                       status == DownloadManager.STATUS_RUNNING ||
+                       status == DownloadManager.STATUS_PAUSED) {
+              call.resolve(JSObject().put("queued", true).put("downloadId", previous))
+              return
             }
           }
         }
-        conn.disconnect()
-
-        val uri = FileProvider.getUriForFile(
-          context,
-          "${context.packageName}.fileprovider",
-          target
-        )
-        val install = Intent(Intent.ACTION_VIEW).apply {
-          setDataAndType(uri, "application/vnd.android.package-archive")
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val act: Activity? = activity
-        if (act != null) act.startActivity(install) else context.startActivity(install)
-
-        call.resolve(JSObject().put("installed", true).put("path", target.absolutePath))
-      } catch (t: Throwable) {
-        call.reject(t.message ?: "Échec de la mise à jour", null as String?)
       }
-    }.start()
+      val name = (call.getString("fileName") ?: "NutriScan-update.apk")
+        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+      // Unique destination: never remove an APK or interrupt another system download.
+      val destination = "${System.currentTimeMillis()}-$name"
+      val request = DownloadManager.Request(uri).apply {
+        setTitle(name)
+        setDescription("Mise à jour NutriScan")
+        setMimeType("application/vnd.android.package-archive")
+        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        setAllowedOverMetered(true)
+        setAllowedOverRoaming(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, destination)
+        } else {
+          // No broad storage permission needed on older Android versions.
+          setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, destination)
+        }
+      }
+      val id = manager.enqueue(request)
+      prefs.edit().putLong("download-id", id).putString("url", url).apply()
+      // Resolve on enqueue, not completion: no WebView/thread must remain alive.
+      call.resolve(JSObject().put("queued", true).put("downloadId", id))
+    } catch (t: Exception) {
+      call.reject(t.message ?: "Impossible de lancer le téléchargement Android")
+    }
   }
 }

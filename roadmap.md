@@ -109,6 +109,8 @@
 - [x] Marqueurs de séances sur calories/macros/poids/masse grasse/masse musculaire, même sans pesée ; axes et zoom communs
 
 ## Prochaines étapes
+- [x] Confier les APK au gestionnaire Android, notification système et réutilisation du téléchargement ; tests du relais applicatif
+- [ ] Vérifier téléchargement écran verrouillé et installation — appareil Android absent ; nouvel APK manuel nécessaire
 - [x] Budget hebdomadaire : double repère heure actuelle/fin de journée, horaires de repas et report optionnel ; tests ciblés et vérification visuelle
 - [x] Cibles par repas dans les repas du jour, réglages accueil/profil et protéines réunies en g et g/kg ; tests et sauvegarde connectée vérifiés sur téléphone/ordinateur
 - [x] File hors-ligne locale photos/textes, reprise manuelle après reconnexion et conservation jusqu’à validation

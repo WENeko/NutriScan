@@ -35,11 +35,7 @@ export async function installedReleaseNotes(): Promise<ReleaseNotesEntry[]> {
 interface ApkUpdaterPlugin {
   canInstall(): Promise<{ allowed: boolean }>;
   openInstallSettings(): Promise<void>;
-  downloadAndInstall(opts: { url: string; fileName?: string }): Promise<{ installed: boolean }>;
-  addListener(
-    event: "downloadProgress",
-    cb: (data: { percent: number; downloaded: number; total: number }) => void
-  ): Promise<{ remove: () => Promise<void> }>;
+  downloadAndInstall(opts: { url: string; fileName?: string }): Promise<{ queued: boolean; downloadId?: number }>;
 }
 
 const ApkUpdater = registerPlugin<ApkUpdaterPlugin>("ApkUpdater");
@@ -136,25 +132,14 @@ export async function openInstallSettings(): Promise<void> {
   await ApkUpdater.openInstallSettings();
 }
 
-/** Télécharge l'APK puis ouvre l'écran d'installation d'Android. */
-export async function downloadAndInstall(
-  info: UpdateInfo,
-  onProgress?: (percent: number) => void
-): Promise<void> {
+/** Confie l’APK à Android ; la promesse se termine dès la mise en file. */
+export async function downloadAndInstall(info: UpdateInfo): Promise<{ queued: boolean }> {
   if (!info.apkUrl) throw new Error("Aucun fichier APK dans cette release");
   if (!isNativeUpdateSupported()) throw new Error("Mise à jour intégrée disponible uniquement sur Android");
-
-  const handle = onProgress
-    ? await ApkUpdater.addListener("downloadProgress", ({ percent }) => onProgress(percent))
-    : null;
-  try {
-    await ApkUpdater.downloadAndInstall({
-      url: info.apkUrl,
-      fileName: `NutriScan-${info.versionName}.apk`,
-    });
-  } finally {
-    await handle?.remove();
-  }
+  return ApkUpdater.downloadAndInstall({
+    url: info.apkUrl,
+    fileName: `NutriScan-${info.versionName}.apk`,
+  });
 }
 
 import { useState, useEffect } from "react";
