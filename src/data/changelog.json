@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-03-weekly-budget-double-markers",
+      "sections": [{ "title": "Budget hebdomadaire", "items": ["Deux repères distinguent la cible à l’heure actuelle et la fin de journée, en tenant compte des créneaux de repas et du report des calories choisi."] }]
+    },
+    {
       "id": "2026-12-02-profile-partial-saves-meal-slots",
       "sections": [
         {

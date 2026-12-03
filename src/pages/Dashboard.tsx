@@ -18,6 +18,7 @@ import MealInput from "@/components/MealInput";
 import MealHistory from "@/components/MealHistory";
 import MealTargetsSettings from "@/components/MealTargetsSettings";
 import { useMealTargets } from "@/hooks/useMealTargets";
+import { weeklyBudgetMarkers } from "@/utils/meal-targets";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import EvolutionPage from "@/components/EvolutionPage";
 import NutriLibrary from "@/components/NutriLibrary";
@@ -925,7 +926,9 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                   const budgetDelta = weekTotalCalories - weeklyTarget;
                   const absDiff = Math.abs(budgetDelta);
                   const pct = weeklyTarget > 0 ? weekTotalCalories / weeklyTarget : 0;
-                  const expectedPct = weeklyTarget > 0 ? weeklyElapsedTarget / weeklyTarget : 0;
+                  const markers = weeklyBudgetMarkers(mealTargetSettings, goals, todayMeals, weeklyElapsedTarget, mealTargetNow);
+                  const expectedPct = markers.now / weeklyTarget;
+                  const endOfDayPct = markers.endOfDay / weeklyTarget;
                   const isBalanced = absDiff < 1;
                   const isSurplus = budgetDelta > 0 && !isBalanced;
                   const isRemaining = budgetDelta < 0 && !isBalanced;
@@ -942,8 +945,14 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                       {/* Progress bar */}
                       <div className="relative h-3 bg-muted rounded-full overflow-hidden mb-2">
                         <div
-                          className="absolute top-0 h-full w-0.5 bg-foreground/30 z-10"
+                          className="absolute top-0 h-full border-l-2 border-dashed border-foreground/30 z-10 -translate-x-full"
+                          style={{ left: `${Math.min(endOfDayPct * 100, 100)}%` }}
+                          title={`Fin de journée : ${Math.round(markers.endOfDay).toLocaleString()} kcal`}
+                        />
+                        <div
+                          className="absolute top-0 h-full w-0.5 bg-foreground z-20 -translate-x-full"
                           style={{ left: `${Math.min(expectedPct * 100, 100)}%` }}
+                          title={`À cette heure : ${Math.round(markers.now).toLocaleString()} kcal`}
                         />
                         <div
                           className={`h-full rounded-full transition-all duration-700 ${
@@ -951,6 +960,11 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                           }`}
                           style={{ width: `${Math.min(pct * 100, 100)}%` }}
                         />
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground mb-2">
+                        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-0.5 bg-foreground" />À cette heure · {Math.round(markers.now).toLocaleString()} kcal</span>
+                        <span className="inline-flex items-center gap-1"><span className="h-2.5 border-l-2 border-dashed border-foreground/30" />Fin de journée · {Math.round(markers.endOfDay).toLocaleString()} kcal</span>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-1 text-xs">

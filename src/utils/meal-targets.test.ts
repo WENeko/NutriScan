@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MEAL_TARGETS, buildMealTargets, normalizeMealTargets } from "./meal-targets";
+import { DEFAULT_MEAL_TARGETS, buildMealTargets, normalizeMealTargets, weeklyBudgetMarkers } from "./meal-targets";
 
 const goals = { calories: 2000, proteins: 100, carbs: 200, fats: 60 };
 const now = new Date(2026, 11, 1, 20);
@@ -46,5 +46,29 @@ describe("minute-precise slots", () => {
     expect(vs(slots)).toBe(true);
     expect(cs(slots, new Date(2026, 0, 1, 12, 10))).toBe("breakfast");
     expect(cs(slots, new Date(2026, 0, 1, 12, 15))).toBe("lunch");
+  });
+});
+
+describe("weekly budget double markers", () => {
+  const settings = { ...DEFAULT_MEAL_TARGETS, enabled: true };
+  it("keeps the end-of-day marker and interpolates the active slot with carry", () => {
+    const markers = weeklyBudgetMarkers(settings, goals, [meal(1, 8, 300)], 6000, new Date(2026, 11, 1, 15));
+    expect(markers).toEqual({ now: 4800, endOfDay: 6000 }); // 4000 + 300 + (800 + 200) / 2
+  });
+  it("does not carry missed calories when disabled", () => {
+    expect(weeklyBudgetMarkers({ ...settings, carryCalories: false }, goals, [meal(1, 8, 300)], 6000, new Date(2026, 11, 1, 15)).now).toBe(4900);
+  });
+  it("uses minute-precise boundaries", () => {
+    const slots = settings.slots.map(s => s.id === "lunch" ? { ...s, startHour: 12.25 } : s);
+    expect(weeklyBudgetMarkers({ ...settings, slots }, goals, [meal(1, 8, 300)], 6000, new Date(2026, 11, 1, 12, 15)).now).toBe(4300);
+  });
+  it("uses local elapsed time without meal targets", () => {
+    expect(weeklyBudgetMarkers(DEFAULT_MEAL_TARGETS, goals, [], 6000, new Date(2026, 11, 1, 6)).now).toBe(4500);
+  });
+  it("starts at completed days only and ignores meals from other dates", () => {
+    expect(weeklyBudgetMarkers(settings, goals, [meal(30, 8, 900)], 6000, new Date(2026, 11, 1, 0)).now).toBe(4000);
+  });
+  it("never moves the time marker beyond the end-of-day budget", () => {
+    expect(weeklyBudgetMarkers(settings, goals, [meal(1, 8, 3000)], 6000, new Date(2026, 11, 1, 23, 59)).now).toBe(6000);
   });
 });

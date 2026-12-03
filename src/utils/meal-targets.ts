@@ -32,3 +32,22 @@ export function buildMealTargets<T extends TargetMeal>(settings: MealTargetSetti
     return { ...slot, meals: entries, consumed, target, reported };
   });
 }
+
+/** Weekly markers keep the dated weekly plan intact; only today's pace is interpolated. */
+export function weeklyBudgetMarkers(settings: MealTargetSettings, goals: MealTargetTotals, meals: TargetMeal[], endOfDay: number, now = new Date()) {
+  const daily = numeric(goals.calories);
+  const completedDays = Math.max(0, endOfDay - daily);
+  let expectedToday = daily * hourOf(now) / 24;
+  if (settings.enabled) {
+    const targets = buildMealTargets(settings, goals, meals, now);
+    const index = targets.findIndex(slot => slot.id === currentSlotId(settings.slots, now));
+    const active = targets[index];
+    if (active) {
+      const past = targets.slice(0, index).reduce((sum, slot) => sum + (settings.carryCalories ? slot.consumed.calories : daily * slot.percent / 100), 0);
+      const endHour = targets[index + 1]?.startHour ?? 24;
+      const fraction = Math.max(0, Math.min(1, (hourOf(now) - active.startHour) / (endHour - active.startHour)));
+      expectedToday = past + active.target.calories * fraction;
+    }
+  }
+  return { now: completedDays + Math.min(daily, Math.max(0, expectedToday)), endOfDay };
+}
