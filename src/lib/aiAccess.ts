@@ -55,6 +55,7 @@ export interface ActiveProviderConfig {
   modelsEndpoint: string;
   model: string | null;
   apiKey: string | null;
+  customHeaders?: Record<string, string>;
 }
 
 /** Charge l'accès IA de l'utilisateur depuis la base et met à jour le cache local. */
@@ -93,7 +94,7 @@ export async function loadAiAccess(userId: string): Promise<void> {
         .maybeSingle(),
       supabase
         .from("user_provider_keys")
-        .select("api_key, base_url")
+        .select("api_key, base_url, custom_headers")
         .eq("user_id", userId)
         .eq("provider_id", providerId)
         .maybeSingle(),
@@ -112,6 +113,7 @@ export async function loadAiAccess(userId: string): Promise<void> {
       modelsEndpoint: (provider as any).models_endpoint,
       model: ((profile as any)?.selected_ai_model as string) ?? null,
       apiKey: ((keyRow as any)?.api_key as string) ?? null,
+      customHeaders: (keyRow as any)?.custom_headers ?? {},
     };
     localStorage.setItem(LS_PROVIDER, JSON.stringify(config));
   } catch (e) {

@@ -24,7 +24,7 @@ function SortableWidget({ widget, config, editing, toggleHidden, toggleWidth, gr
       style={{ transform: CSS.Transform.toString(transform), transition }}>
       {editing && <div className="mb-2">
         {config.folder && first && <input aria-label="Nom du dossier" defaultValue={config.folder} maxLength={40}
-          onBlur={e => { if (e.target.value.trim() && e.target.value !== config.folder) rename(config.folder!, e.target.value); }}
+          onBlur={e => { if (config.folder && e.target.value.trim() && e.target.value !== config.folder) rename(config.folder, e.target.value); }}
           className="mb-1 w-full rounded border bg-background px-2 py-1 text-xs" />}
         {config.folder && !first && <div className="text-[11px] text-muted-foreground mb-1 flex items-center gap-1"><Folder className="h-3 w-3" />{config.folder}</div>}
         <div className="text-xs font-semibold break-words mb-1">{title}</div>
@@ -53,7 +53,7 @@ export default function DashboardLayout({ userId, editing, children, surface = "
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => { if (over) move(String(active.id), String(over.id)); }}
       accessibility={{ screenReaderInstructions: { draggable: "Appuyez sur Espace pour déplacer, utilisez les flèches, puis Espace pour déposer ou Échap pour annuler." } }}>
       <SortableContext items={available.map(w => w.id)} strategy={rectSortingStrategy}>
-        <div className="grid grid-cols-2 gap-3 items-start" aria-label={surface === "evolution" ? "Modules d’évolution" : "Modules de l’accueil"}>
+        <div className="grid grid-cols-2 gap-3 items-start" aria-label={surface === "ai_admin" ? "Cartes d’administration IA" : surface === "evolution" ? "Modules d’évolution" : "Modules de l’accueil"}>
           {editing ? available.map((config, i) => {
             const widget = widgets.find(w => w.props.id === config.id);
             return widget ? <SortableWidget key={config.id} widget={widget} config={config} editing first={!config.folder || available[i - 1]?.folder !== config.folder} canGroup={i > 0}

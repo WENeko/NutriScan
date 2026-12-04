@@ -1,6 +1,7 @@
 // src/services/geminiAiService.ts
 // Couche d'intégration IA : edge functions Lovable (si autorisé) ou fournisseur perso
 // (Gemini ou compatible OpenAI) sélectionné par l'utilisateur, avec modèle au choix.
+import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
 import { appLogger } from './appLogger';
 import { supabase } from '@/integrations/supabase/client';
 import { isLovableAiEnabled, getActiveProviderConfig, isLocalApiType, isKeyOptional, isOpenAiCompatible } from '@/lib/aiAccess';
@@ -220,7 +221,7 @@ export async function analyzeMealWithGemini({ image, text, custom_foods, custom_
 
         res = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",
-          headers,
+          headers: mergeProviderHeaders(headers, provider?.customHeaders),
           body: JSON.stringify({
             model: chosenModel,
             messages: [
@@ -234,10 +235,10 @@ export async function analyzeMealWithGemini({ image, text, custom_foods, custom_
         type GeminiPart = { text: string } | { inline_data: { mime_type: string; data: string } };
         const userParts: GeminiPart[] = [{ text: promptText }];
         if (cleanImageData) userParts.push({ inline_data: { mime_type: imageMime, data: cleanImageData } });
-        const url = `${baseUrl}/v1beta/models/${chosenModel}:generateContent?key=${apiKey}`;
+        const url = `${baseUrl}/v1beta/models/${chosenModel}:generateContent`;
         res = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: mergeProviderHeaders({ "Content-Type": "application/json", "x-goog-api-key": apiKey ?? "" }, provider?.customHeaders),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemContent }] },
             contents: [{ role: "user", parts: userParts }],

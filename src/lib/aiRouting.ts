@@ -13,6 +13,7 @@
  *
  * Tout est enregistré uniquement sur la base Supabase principale (aucune base perso).
  */
+import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { appLogger } from "@/services/appLogger";
@@ -151,6 +152,7 @@ interface ResolvedProvider {
   baseUrl: string;
   modelsEndpoint: string;
   apiKey: string | null;
+  customHeaders?: Record<string, string>;
 }
 
 interface RoutingContext {
@@ -171,12 +173,14 @@ async function loadRoutingContext(userId: string): Promise<RoutingContext> {
       .eq("user_id", userId)
       .maybeSingle(),
     supabase.from("ai_providers").select("id, name, api_type, base_url, models_endpoint").eq("is_active", true),
-    supabase.from("user_provider_keys").select("provider_id, api_key, base_url").eq("user_id", userId),
+    supabase.from("user_provider_keys").select("provider_id, api_key, base_url, custom_headers").eq("user_id", userId),
   ]);
 
   const keyMap = new Map<string, string>();
   const urlMap = new Map<string, string>();
+  const headersMap = new Map<string, Record<string, string>>();
   (keys as any[] | null)?.forEach((k) => {
+    headersMap.set(k.provider_id, k.custom_headers ?? {});
     if (k.api_key) keyMap.set(k.provider_id, k.api_key);
     // URL de base personnalisée (serveur perso / self-hosted).
     if (k.base_url) urlMap.set(k.provider_id, k.base_url);
@@ -191,6 +195,7 @@ async function loadRoutingContext(userId: string): Promise<RoutingContext> {
       baseUrl: urlMap.get(p.id) ?? p.base_url,
       modelsEndpoint: p.models_endpoint,
       apiKey: keyMap.get(p.id) ?? null,
+      customHeaders: headersMap.get(p.id),
     })
   );
 
@@ -286,7 +291,7 @@ async function callChatProvider(p: ResolvedProvider, model: string, system: stri
 
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers,
+      headers: mergeProviderHeaders(headers, p.customHeaders),
       body: JSON.stringify({
         model,
         messages: [
@@ -300,10 +305,10 @@ async function callChatProvider(p: ResolvedProvider, model: string, system: stri
     return data?.choices?.[0]?.message?.content ?? "";
   }
   // Gemini
-  const url = `${baseUrl}/v1beta/models/${model}:generateContent?key=${p.apiKey}`;
+  const url = `${baseUrl}/v1beta/models/${model}:generateContent`;
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: mergeProviderHeaders({ "Content-Type": "application/json", "x-goog-api-key": p.apiKey ?? "" }, p.customHeaders),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: userText }] }],
@@ -403,7 +408,7 @@ export async function executeAIFeatureWithFallback(
             if (!p || isLocalApiType(p.apiType)) throw new Error("Fournisseur cloud indisponible.");
             return analyzeMealWithGemini({ ...ap, detectionOnly: true, providerOverride: {
               providerId: p.id, name: p.name, apiType: p.apiType, baseUrl: p.baseUrl,
-              modelsEndpoint: p.modelsEndpoint, model: detector.model ?? ctx.selectedModel, apiKey: p.apiKey,
+              modelsEndpoint: p.modelsEndpoint, model: detector.model ?? ctx.selectedModel, apiKey: p.apiKey, customHeaders: p.customHeaders,
             } });
           };
           data = await analyzeMealCloudHybrid({ ...ap, custom_nutrients: ap.custom_nutrients as any,
@@ -448,6 +453,7 @@ export async function executeAIFeatureWithFallback(
             modelsEndpoint: p.modelsEndpoint,
             model: step.model ?? ctx.selectedModel ?? null,
             apiKey: p.apiKey,
+            customHeaders: p.customHeaders,
           };
           data = await analyzeMealWithGemini({ ...ap, providerOverride: override });
           if (!data || !Array.isArray(data.items)) throw new Error("Réponse vide/invalide");
@@ -613,7 +619,8 @@ export async function checkStepHealth(userId: string, step: RoutingStep): Promis
     let url = "";
     const headers: Record<string, string> = {};
     if (p.apiType === "gemini") {
-      url = `${base}/v1beta/models?key=${encodeURIComponent(p.apiKey ?? "")}`;
+      url = `${base}/v1beta/models`;
+      headers["x-goog-api-key"] = p.apiKey ?? "";
 
     } else {
       url = `${base}${p.modelsEndpoint || "/models"}`;
@@ -629,7 +636,7 @@ export async function checkStepHealth(userId: string, step: RoutingStep): Promis
 
     const controller = new AbortController();
     const to = setTimeout(() => controller.abort(), 5000);
-    const res = await fetch(url, { headers, signal: controller.signal });
+    const res = await fetch(url, { headers: mergeProviderHeaders(headers, p.customHeaders), signal: controller.signal });
     clearTimeout(to);
     const latency = Date.now() - start;
     if (!res.ok) {
@@ -638,7 +645,7 @@ export async function checkStepHealth(userId: string, step: RoutingStep): Promis
         const root = base.replace(/\/v\d+$/, "");
         for (const path of ["/health", "/api/tags", ""]) {
           try {
-            const r2 = await fetch(`${root}${path}`, { headers });
+            const r2 = await fetch(`${root}${path}`, { headers: mergeProviderHeaders(headers, p.customHeaders) });
             if (r2.ok) return { status: "ok", latencyMs: Date.now() - start };
           } catch {
             /* on continue */

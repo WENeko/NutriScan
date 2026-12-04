@@ -8,6 +8,7 @@
  * La clé de l'utilisateur transite uniquement dans le corps de la requête
  * (HTTPS) et n'est jamais journalisée.
  */
+import { mergeProviderHeaders, parseProviderHeaders } from "../_shared/provider-headers.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -31,7 +32,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { api_type, base_url, models_endpoint, api_key } = await req.json();
+    const { api_type, base_url, models_endpoint, api_key, custom_headers } = await req.json();
 
     if (!base_url || typeof base_url !== "string") return json({ error: "base_url requis" }, 400);
     let parsed: URL;
@@ -44,12 +45,14 @@ serve(async (req) => {
       return json({ error: "Protocole non supporté" }, 400);
     }
 
+    let custom: Record<string, string>;
+    try { custom = parseProviderHeaders(custom_headers); } catch { return json({ error: "En-têtes invalides" }, 400); }
     const key = typeof api_key === "string" ? api_key.trim() : "";
 
     if (api_type === "gemini") {
       const endpoint = /\/models\b/.test(models_endpoint ?? "") ? models_endpoint : "/v1beta/models";
-      const url = `${joinUrl(base_url, endpoint)}?key=${encodeURIComponent(key)}`;
-      const res = await fetch(url);
+      const url = joinUrl(base_url, endpoint);
+      const res = await fetch(url, { headers: mergeProviderHeaders({ "x-goog-api-key": key }, custom), redirect: "error" });
       const text = await res.text();
       if (!res.ok) {
         console.error(`Gemini models failed [${res.status}]: ${text.slice(0, 500)}`);
@@ -85,7 +88,7 @@ serve(async (req) => {
       : joinUrl(base_url, endpoint);
     if (isGitHubModels) headers["X-GitHub-Api-Version"] = "2022-11-28";
 
-    const res = await fetch(targetUrl, { headers });
+    const res = await fetch(targetUrl, { headers: mergeProviderHeaders(headers, custom), redirect: "error" });
     const text = await res.text();
     if (!res.ok) {
       console.error(`Provider models failed [${res.status}]: ${text.slice(0, 500)}`);

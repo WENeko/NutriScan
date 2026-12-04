@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-04-ai-admin-layout-headers",
+      "sections": [{ "title": "Administration IA", "items": ["Cartes repliées par défaut et réorganisables avec le crayon ; les cascades se déplacent aussi par glisser-déposer.", "Formats de clés Gemini anciens et nouveaux reconnus, en-têtes personnalisables par fournisseur et cartes DeepSeek, Mistral et Kimi préconfigurées."] }]
+    },
+    {
       "id": "2026-12-03-android-system-apk-download",
       "sections": [{ "title": "Mises à jour Android", "items": ["Le gestionnaire de téléchargement Android prend en charge les APK indépendamment de l’application, avec notification système. Le fichier terminé peut être installé depuis les téléchargements ou le bouton Mettre à jour, sans nouveau téléchargement."] }]
     },

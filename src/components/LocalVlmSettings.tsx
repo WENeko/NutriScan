@@ -14,7 +14,8 @@ import { isMicroAiPassEnabled, setMicroAiPassEnabled } from "@/services/hybrid/m
 const fmtSize = (b: number) => (b > 1e9 ? `${(b / 1e9).toFixed(2)} Go` : `${Math.round(b / 1e6)} Mo`);
 
 /** Choix du détecteur photo du mode hybride + gestion des fichiers MiniCPM-V (GGUF + mmproj). */
-const LocalVlmSettings: React.FC = () => {
+const LocalVlmSettings: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const Container = embedded ? "div" : Card;
   const isNative = Capacitor.isNativePlatform();
   const [detector, setDetector] = useState<HybridDetector>(getHybridDetector());
   const [files, setFiles] = useState<VlmFile[]>([]);
@@ -51,8 +52,8 @@ const LocalVlmSettings: React.FC = () => {
   const hasProj = files.some((f) => f.kind === "mmproj");
 
   return (
-    <Card className="bg-card rounded-2xl p-4 shadow-card space-y-3">
-      <div className="flex items-center gap-2">
+    <Container className={embedded ? "space-y-3" : "bg-card rounded-lg p-4 shadow-card space-y-3"}>
+      <div className={embedded ? "hidden" : "flex items-center gap-2"}>
         <BrainCircuit className="w-4 h-4 text-primary" />
         <h3 className="font-display font-semibold text-sm">Détecteur photo du mode hybride</h3>
       </div>
@@ -115,7 +116,7 @@ const LocalVlmSettings: React.FC = () => {
         </div>
         <Switch checked={aiPass} onCheckedChange={(v) => { setAiPass(v); setMicroAiPassEnabled(v); }} />
       </div>
-    </Card>
+    </Container>
   );
 };
 

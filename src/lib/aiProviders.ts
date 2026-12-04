@@ -9,6 +9,7 @@
  * jamais figer un nom de modèle dans le code.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
 import type { ApiType } from "@/lib/aiAccess";
 
 export interface AiProvider {
@@ -19,6 +20,7 @@ export interface AiProvider {
   models_endpoint: string;
   is_active: boolean;
   display_order: number;
+  custom_headers?: Record<string, string>;
 }
 
 /** Vrai si l'URL pointe vers l'appareil ou un réseau privé (non joignable côté serveur). */
@@ -63,7 +65,7 @@ export async function listProviders(includeInactive = false): Promise<AiProvider
  * Renvoie des identifiants de modèle utilisables tels quels lors de l'analyse.
  */
 export async function fetchProviderModels(
-  provider: Pick<AiProvider, "api_type" | "base_url" | "models_endpoint">,
+  provider: Pick<AiProvider, "api_type" | "base_url" | "models_endpoint" | "custom_headers">,
   apiKey: string
 ): Promise<string[]> {
   // Un serveur perso / self-hosted (Ollama, vLLM, LocalAI…) peut être ouvert : clé facultative.
@@ -81,6 +83,7 @@ export async function fetchProviderModels(
         base_url: provider.base_url,
         models_endpoint: provider.models_endpoint,
         api_key: apiKey,
+        custom_headers: provider.custom_headers,
       },
     });
     if (error) {
@@ -105,8 +108,8 @@ export async function fetchProviderModels(
     // Endpoint canonique des modèles Gemini (robuste si la config DB est erronée).
     const endpoint = /\/models\b/.test(provider.models_endpoint) ? provider.models_endpoint : "/v1beta/models";
     // Auth Gemini : clé en paramètre ?key=...
-    const url = `${joinUrl(provider.base_url, endpoint)}?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
+    const url = joinUrl(provider.base_url, endpoint);
+    const res = await fetch(url, { headers: mergeProviderHeaders({ "x-goog-api-key": apiKey }, provider.custom_headers) });
     if (!res.ok) throw new Error(`Erreur ${res.status} lors de la récupération des modèles.`);
     const json = await res.json();
     const models = (json?.models ?? []) as Array<{ name: string; supportedGenerationMethods?: string[] }>;
@@ -125,7 +128,7 @@ export async function fetchProviderModels(
   const url = joinUrl(provider.base_url, endpoint);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers: mergeProviderHeaders(headers, provider.custom_headers) });
   if (!res.ok) throw new Error(`Erreur ${res.status} lors de la récupération des modèles.`);
   const json = await res.json();
   // Certains fournisseurs (GitHub Models, Azure AI) renvoient un tableau au

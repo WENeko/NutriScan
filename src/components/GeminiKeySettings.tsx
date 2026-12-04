@@ -27,7 +27,7 @@ import { toast } from "@/hooks/use-toast";
 import {
   Save, ExternalLink, Eye, EyeOff, ShieldCheck, Trash2, RefreshCw, Loader2,
   Cpu, CheckCircle2, XCircle, HelpCircle, CircleDashed, Sparkles, Gift, Pencil,
-  Plus, X, Server, Workflow, ArrowUp, ArrowDown, Check,
+  Plus, X, Server, Workflow, Check,
 } from "lucide-react";
 import { isLovableAiEnabled, loadAiAccess, isLocalApiType, isKeyOptional, isCustomServer, type ApiType } from "@/lib/aiAccess";
 import {
@@ -53,6 +53,12 @@ import {
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { importLocalIntentModel, listLocalIntentModels } from "@/services/localAiBridge";
 import { HYBRID_LABEL } from "@/services/hybridAnalysisService";
+import AiSection from "@/components/AiSection";
+import CascadeOrder from "@/components/CascadeOrder";
+import DashboardLayout, { DashboardWidget } from "@/components/DashboardLayout";
+import AdminUsersPanel from "@/components/AdminUsersPanel";
+import { parseProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
+import { Textarea } from "@/components/ui/textarea";
 import LayaModelSettings from "@/components/LayaModelSettings";
 import LocalVlmSettings from "@/components/LocalVlmSettings";
 
@@ -77,6 +83,8 @@ interface CardState {
   /** URL de base personnalisée (serveur perso / self-hosted). */
   serverUrl: string;
   savingServer: boolean;
+  headers: string;
+  savingHeaders: boolean;
 }
 
 const blankCard = (): CardState => ({
@@ -93,6 +101,8 @@ const blankCard = (): CardState => ({
   verifying: false,
   serverUrl: "",
   savingServer: false,
+  headers: "{}",
+  savingHeaders: false,
 });
 
 type AdminDraft = {
@@ -117,6 +127,7 @@ const FEATURES: FeatureKey[] = ["photo", "text", "coach", "recipe"];
 const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
   const lovableEnabled = isLovableAiEnabled();
   const { isAdmin } = useIsAdmin(userId);
+  const [editingLayout, setEditingLayout] = useState(false);
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
@@ -169,7 +180,7 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
 
       const { data: keys } = await supabase
         .from("user_provider_keys")
-        .select("provider_id, api_key, base_url")
+        .select("provider_id, api_key, base_url, custom_headers")
         .eq("user_id", userId);
 
       const init: Record<string, CardState> = {};
@@ -180,6 +191,7 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
           ...blankCard(),
           key: stored,
           hasStored: !!stored,
+          headers: JSON.stringify(row?.custom_headers ?? {}, null, 2),
           serverUrl: row?.base_url ?? (isCustomServer(p.api_type) ? p.base_url : ""),
         };
       }
@@ -222,7 +234,7 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
   /** Fournisseur enrichi de l'URL de base personnalisée saisie par l'utilisateur. */
   function effective(p: AiProvider): AiProvider {
     const custom = cards[p.id]?.serverUrl?.trim();
-    return custom ? { ...p, base_url: custom } : p;
+    return { ...p, ...(custom ? { base_url: custom } : {}), custom_headers: parseProviderHeaders(cards[p.id]?.headers) };
   }
 
   /** Enregistre l'URL (et la clé facultative) d'un serveur perso / self-hosted. */
@@ -481,12 +493,16 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
     void persistConfig({ ...config, [feature]: next });
   }
 
-  function move(feature: FeatureKey, idx: number, dir: -1 | 1) {
-    const arr = [...config[feature]];
-    const j = idx + dir;
-    if (j < 0 || j >= arr.length) return;
-    [arr[idx], arr[j]] = [arr[j], arr[idx]];
-    void persistConfig({ ...config, [feature]: arr });
+  async function saveHeaders(p: AiProvider) {
+    let headers: Record<string, string>;
+    try { headers = parseProviderHeaders(cards[p.id]?.headers); }
+    catch { toast({ title: "En-têtes invalides", description: "Utilisez un objet JSON avec des valeurs texte, sans en-têtes réservés ni retours à la ligne.", variant: "destructive" }); return; }
+    patch(p.id, { savingHeaders: true });
+    const { error } = await supabase.from("user_provider_keys").upsert({ user_id: userId, provider_id: p.id, custom_headers: headers }, { onConflict: "user_id,provider_id" });
+    patch(p.id, { savingHeaders: false });
+    if (error) { toast({ title: "Sauvegarde KO", description: error.message, variant: "destructive" }); return; }
+    await loadAiAccess(userId);
+    toast({ title: "En-têtes enregistrés" });
   }
 
   // ── Admin fournisseurs ───────────────────────────────────────────────────────
@@ -587,8 +603,12 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
         <h2 className="font-display font-semibold text-base">
           {isAdmin ? "Administration — Fournisseurs d'IA" : "Fournisseurs & modèles d'IA"}
         </h2>
+        <Button variant="ghost" size="icon" className="ml-auto shrink-0 text-muted-foreground/60" aria-label="Organiser les cartes IA" title="Organiser les cartes IA" aria-pressed={editingLayout} onClick={() => setEditingLayout(v => !v)}>{editingLayout ? <Check className="h-4 w-4" /> : <Pencil className="h-4 w-4" />}</Button>
       </div>
-
+      <DashboardLayout userId={userId} editing={editingLayout} surface="ai_admin">
+      <DashboardWidget id="admin_options" title="Options générales & détection hybride">
+      <AiSection title="Options générales & détection hybride" summary={config.enabled ? "Personnalisation active" : "Personnalisation inactive"}>
+      <div className="space-y-3">
       {lovableEnabled ? (
         <div className="flex items-start gap-2 bg-primary/10 text-primary rounded-xl p-3">
           <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" />
@@ -632,6 +652,9 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
         <Switch checked={config.enabled} onCheckedChange={toggleEnabled} />
       </div>
 
+      </div></AiSection></DashboardWidget>
+      <DashboardWidget id="admin_providers" title="Fournisseurs d’IA">
+      <AiSection title="Fournisseurs d’IA" summary={`${providers.length} fournisseurs`}><div className="space-y-3">
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
           <Loader2 className="w-4 h-4 animate-spin" /> Chargement…
@@ -655,52 +678,7 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
           const isCustom = isCustomServer(p.api_type as any);
 
           return (
-            <Card
-              key={p.id}
-              className={`bg-card rounded-2xl p-4 border transition-colors ${
-                active ? "border-primary shadow-card" : "border-primary/20 hover:border-primary/40"
-              } ${!p.is_active ? "opacity-60" : ""}`}
-            >
-              {/* En-tête : NOM du fournisseur */}
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-lg shrink-0">
-                  {entry?.icon ?? "🔌"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-sm truncate">{p.name}</div>
-                  <div className="text-[10px] text-muted-foreground truncate">
-                    {p.api_type === "gemini"
-                      ? "Google Gemini"
-                      : p.api_type === "local"
-                      ? "Local HTTP (sur l'appareil)"
-                      : p.api_type === "local_intent"
-                      ? "Local natif (on-device)"
-                      : isCustom
-                      ? "Serveur perso / self-hosted (compatible OpenAI)"
-                      : "Compatible OpenAI"}
-                    {entry && entry.label !== p.name ? ` · ${entry.label}` : ""}
-                    {!p.is_active ? " · inactif" : ""}
-                  </div>
-                </div>
-                {isLocal ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-1">
-                    <CheckCircle2 className="w-3 h-3" /> Sans clé
-                  </span>
-                ) : isCustom ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-1">
-                    <Server className="w-3 h-3" /> {(cards[p.id]?.serverUrl || "").trim() ? "Configuré" : "À configurer"}
-                  </span>
-                ) : st.hasStored ? (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-1">
-                    <CheckCircle2 className="w-3 h-3" /> Connecté
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-2 py-1">
-                    <CircleDashed className="w-3 h-3" /> Non configuré
-                  </span>
-                )}
-              </div>
-
+            <AiSection key={p.id} title={isLocal ? "Modèles locaux" : p.name} summary={!p.is_active ? "Inactif" : st.hasStored ? "Configuré" : isLocal ? "Sans clé" : "À configurer"}>
               {/* Barre admin */}
               {isAdmin && (
                 <div className="flex items-center gap-2 mb-3 bg-accent/60 rounded-lg px-2 py-1.5">
@@ -852,6 +830,15 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
               </div>
               )}
 
+              {!isLocal && <details className="mt-3">
+                <summary className="cursor-pointer text-xs text-muted-foreground">En-têtes HTTP personnalisés</summary>
+                <div className="space-y-2 pt-2">
+                  <Label htmlFor={`headers-${p.id}`} className="text-xs">En-têtes (JSON)</Label>
+                  <Textarea id={`headers-${p.id}`} value={st.headers} onChange={e => patch(p.id, { headers: e.target.value })} className="font-mono text-xs" autoComplete="off" spellCheck={false} />
+                  <Button size="sm" disabled={st.savingHeaders} onClick={() => saveHeaders(p)}><Save className="h-4 w-4" />Enregistrer les en-têtes</Button>
+                </div>
+              </details>}
+
               {/* Modèles : gestion complète (ajout / édition / suppression / vérification) */}
               <div className={`mt-4 border-t border-border pt-3 ${disabledCls}`}>
                 <div className="flex items-center justify-between mb-2">
@@ -980,7 +967,7 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
                     : "Rafraîchissez pour charger les modèles du fournisseur, puis ajoutez-en autant que voulu."}
                 </p>
               </div>
-            </Card>
+            </AiSection>
           );
         })
       )}
@@ -1058,13 +1045,17 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
         </Button>
       )}
 
+      </div></AiSection></DashboardWidget>
+
       {/* Modèle de détection visuelle locale (étage 1 du pipeline hybride) */}
-      {!loading && <LayaModelSettings />}
-      {!loading && <LocalVlmSettings />}
+      <DashboardWidget id="admin_laya" title="Détection d’aliments locale"><AiSection title="Détection d’aliments locale">{!loading && <LayaModelSettings embedded />}</AiSection></DashboardWidget>
+      <DashboardWidget id="admin_vlm" title="Modèle visuel multimodal local"><AiSection title="Modèle visuel multimodal local">{!loading && <LocalVlmSettings embedded />}</AiSection></DashboardWidget>
 
       {/* 3. Cascade de priorité par fonctionnalité */}
+      <DashboardWidget id="admin_cascade" title="Priorités & cascade des tâches">
+      <AiSection title="Priorités & cascade des tâches">
       {!loading && (
-        <Card className={`bg-card rounded-2xl p-4 shadow-card mt-2 ${disabledCls}`}>
+        <div className={disabledCls}>
           <div className="flex items-center gap-2 mb-1">
             <Workflow className="w-4 h-4 text-primary" />
             <h3 className="font-display font-semibold text-sm">Cascade de modèles IA</h3>
@@ -1098,30 +1089,18 @@ const GeminiKeySettings: React.FC<Props> = ({ userId }) => {
                   </div>
 
                   {config[feature].length > 0 && (
-                    <div className="bg-muted/40 rounded-lg p-2 space-y-1">
-                      <div className="text-[10px] uppercase text-muted-foreground mb-1">Ordre de priorité</div>
-                      {config[feature].map((s, idx) => (
-                        !stepIsValid(s) ? null : (
-                        <div key={labelForStep(s) + idx} className="flex items-center gap-2 bg-card rounded-md px-2 py-1.5">
-                          <span className="text-[10px] font-bold text-primary w-4">{idx + 1}</span>
-                          <span className="text-xs flex-1 truncate">{labelForStep(s)}</span>
-                          <button onClick={() => move(feature, idx, -1)} disabled={idx === 0} className="p-1 rounded hover:bg-muted disabled:opacity-30" aria-label="Monter">
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          </button>
-                          <button onClick={() => move(feature, idx, 1)} disabled={idx === config[feature].length - 1} className="p-1 rounded hover:bg-muted disabled:opacity-30" aria-label="Descendre">
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        )
-                      ))}
-                    </div>
+                    <CascadeOrder steps={config[feature]} label={labelForStep} disabled={savingConfig || cfgDisabled} title={FEATURE_LABELS[feature]}
+                      onChange={steps => void persistConfig({ ...config, [feature]: steps })} />
                   )}
                 </div>
               ))}
             </div>
           )}
-        </Card>
+        </div>
       )}
+      </AiSection></DashboardWidget>
+      {isAdmin && <DashboardWidget id="admin_users" title="Droits & accès des utilisateurs"><AiSection title="Droits & accès des utilisateurs"><AdminUsersPanel userId={userId} embedded /></AiSection></DashboardWidget>}
+      </DashboardLayout>
     </section>
   );
 };

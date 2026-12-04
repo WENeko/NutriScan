@@ -15,7 +15,6 @@ import { fr } from "date-fns/locale";
 import NumericInput from "@/components/NumericInput";
 import CustomNutrientsEditor from "@/components/CustomNutrientsEditor";
 import GeminiKeySettings from "@/components/GeminiKeySettings";
-import AdminUsersPanel from "@/components/AdminUsersPanel";
 import MealCardSettings from "@/components/MealCardSettings";
 import ThemeColorsSettings from "@/components/ThemeColorsSettings";
 import AppPermissionsSettings from "@/components/AppPermissionsSettings";
@@ -1334,7 +1333,6 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
         {subPage === "admin" && (
           <>
             <GeminiKeySettings userId={userId} />
-            <AdminUsersPanel userId={userId} />
           </>
         )}
 

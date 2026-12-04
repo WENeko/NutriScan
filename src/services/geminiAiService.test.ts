@@ -17,6 +17,19 @@ const response = (text: string, finishReason = 'STOP') => new Response(JSON.stri
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Gemini analysis request flow', () => {
+  it('uses Gemini header authentication and personal headers without exposing the key in the URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response('{"items":[{"calories":593}]}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await analyzeMealWithGemini({ text: 'test', providerOverride: { ...provider, customHeaders: { 'X-Test': 'test-value' } } });
+    expect(fetchMock.mock.calls[0][0]).toBe('https://example.invalid/v1beta/models/test-model:generateContent');
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'x-goog-api-key': 'test-placeholder', 'x-test': 'test-value' });
+  });
+  it('passes personal headers to OpenAI-compatible analysis', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '{"items":[{"calories":593}]}' } }] })));
+    vi.stubGlobal('fetch', fetchMock);
+    await analyzeMealWithGemini({ text: 'test', providerOverride: { ...provider, apiType: 'openai', customHeaders: { 'X-Test': 'test-value' } } });
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ authorization: 'Bearer test-placeholder', 'x-test': 'test-value' });
+  });
   it('retries a truncated response once with 16384 tokens and returns the complete meal', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response('{"items":[', 'MAX_TOKENS'))

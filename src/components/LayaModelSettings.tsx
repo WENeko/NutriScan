@@ -21,7 +21,8 @@ import {
  * pipeline hybride) : recherche des modèles .onnx/.tflite sur l'appareil,
  * import depuis les fichiers et sélection du modèle actif.
  */
-const LayaModelSettings: React.FC = () => {
+const LayaModelSettings: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const Container = embedded ? "div" : Card;
   const isNative = Capacitor.isNativePlatform();
   const [models, setModels] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(getSelectedLayaModel());
@@ -110,8 +111,8 @@ const LayaModelSettings: React.FC = () => {
   };
 
   return (
-    <Card className="bg-card rounded-2xl p-4 shadow-card space-y-3">
-      <div className="flex items-center gap-2">
+    <Container className={embedded ? "space-y-3" : "bg-card rounded-lg p-4 shadow-card space-y-3"}>
+      <div className={embedded ? "hidden" : "flex items-center gap-2"}>
         <ScanEye className="w-4 h-4 text-primary" />
         <h3 className="font-display font-semibold text-sm">Détection locale — YOLO / Laya</h3>
       </div>
@@ -190,7 +191,7 @@ const LayaModelSettings: React.FC = () => {
           </p>
         </>
       )}
-    </Card>
+    </Container>
   );
 };
 

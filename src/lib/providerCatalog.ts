@@ -52,8 +52,8 @@ const CATALOG_BY_HOST: Record<string, ProviderCatalogEntry> = {
     icon: "✨",
     apiType: "gemini",
     popularity: 1,
-    keyRegex: /^AIza[0-9A-Za-z\-_]{30,}$/,
-    keyPlaceholder: "AIza…",
+    keyRegex: /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_.-]{20,})$/,
+    keyPlaceholder: "AIza… ou AQ.…",
     modelPlaceholder: "gemini-flash-latest",
     guide: {
       url: "https://aistudio.google.com/app/apikey",
@@ -61,7 +61,7 @@ const CATALOG_BY_HOST: Record<string, ProviderCatalogEntry> = {
       steps: [
         "Ouvrez Google AI Studio (lien ci-dessous).",
         "Connectez-vous avec votre compte Google.",
-        "Cliquez sur « Create API key », puis copiez la clé (elle commence par AIza).",
+        "Cliquez sur « Create API key », puis copiez la clé complète (AIza… ou AQ.…).",
       ],
     },
   },
@@ -109,7 +109,7 @@ const CATALOG_BY_HOST: Record<string, ProviderCatalogEntry> = {
     icon: "🐙",
     apiType: "openai",
     popularity: 4,
-    keyRegex: /^(gh[ps]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,})$/,
+    keyRegex: /^(gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,})$/,
     keyPlaceholder: "ghp_… ou github_pat_…",
     modelPlaceholder: "openai/gpt-4o-mini",
     guide: {
@@ -128,7 +128,7 @@ const CATALOG_BY_HOST: Record<string, ProviderCatalogEntry> = {
     icon: "🐙",
     apiType: "openai",
     popularity: 4,
-    keyRegex: /^(gh[ps]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,})$/,
+    keyRegex: /^(gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,})$/,
     keyPlaceholder: "ghp_… ou github_pat_…",
     modelPlaceholder: "gpt-4o-mini",
     guide: {
@@ -141,7 +141,12 @@ const CATALOG_BY_HOST: Record<string, ProviderCatalogEntry> = {
       ],
     },
   },
+  "api.deepseek.com": { key: "deepseek", label: "DeepSeek", icon: "🐋", apiType: "openai", popularity: 5, keyRegex: /^sk-[0-9A-Za-z_-]{20,}$/, keyPlaceholder: "sk-…", modelPlaceholder: "deepseek-chat", guide: { url: "https://platform.deepseek.com/api_keys", free: false, steps: ["Ouvrez la console du fournisseur.", "Créez une clé API et copiez-la intégralement."] } },
+  "api.mistral.ai": { key: "mistral", label: "Mistral AI", icon: "🌬️", apiType: "openai", popularity: 6, keyRegex: /^[0-9A-Za-z_-]{20,}$/, keyPlaceholder: "Clé Mistral…", modelPlaceholder: "pixtral-large-latest", guide: { url: "https://console.mistral.ai/api-keys", free: false, steps: ["Ouvrez la console du fournisseur.", "Créez une clé API et copiez-la intégralement."] } },
+  "api.moonshot.ai": { key: "moonshot", label: "Kimi / Moonshot AI", icon: "🌙", apiType: "openai", popularity: 7, keyRegex: /^sk-[0-9A-Za-z_-]{20,}$/, keyPlaceholder: "sk-…", modelPlaceholder: "kimi-k2.5", guide: { url: "https://platform.moonshot.ai/console/api-keys", free: false, steps: ["Ouvrez la console du fournisseur.", "Créez une clé API et copiez-la intégralement."] } },
+  "api.openai.com": { key: "openai", label: "OpenAI", icon: "🤖", apiType: "openai", popularity: 8, keyRegex: /^sk-[0-9A-Za-z_-]{20,}$/, keyPlaceholder: "sk-… ou sk-proj-…", modelPlaceholder: "gpt-4o-mini", guide: { url: "https://platform.openai.com/api-keys", free: false, steps: ["Ouvrez la console du fournisseur.", "Créez une clé API et copiez-la intégralement."] } },
 };
+CATALOG_BY_HOST["api.moonshot.cn"] = CATALOG_BY_HOST["api.moonshot.ai"];
 
 function hostOf(baseUrl: string): string {
   try {

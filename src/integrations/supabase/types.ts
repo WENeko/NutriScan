@@ -690,6 +690,7 @@ export type Database = {
           api_key: string | null
           base_url: string | null
           created_at: string
+          custom_headers: NonNullable<Json>
           id: string
           provider_id: string
           updated_at: string
@@ -700,6 +701,7 @@ export type Database = {
           api_key?: string | null
           base_url?: string | null
           created_at?: string
+          custom_headers?: NonNullable<Json>
           id?: string
           provider_id: string
           updated_at?: string
@@ -709,6 +711,7 @@ export type Database = {
           api_key?: string | null
           base_url?: string | null
           created_at?: string
+          custom_headers?: NonNullable<Json>
           id?: string
           provider_id?: string
           updated_at?: string

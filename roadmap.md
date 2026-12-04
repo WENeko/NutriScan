@@ -1,5 +1,11 @@
 # Roadmap
 
+## Administration IA — demande actuelle
+- [ ] Accordéons fermés, titres épurés et crayon global avec dossiers
+- [ ] Crayon local et déplacement tactile des cascades
+- [ ] Formats de clés audités, en-têtes personnels sauvegardés et transmis, nouveaux fournisseurs
+- [ ] Tests ciblés et vérification sur compte jetable
+
 ## Personnalisation de l’accueil — étape 1
 - [ ] Ajouter le mode crayon : déplacement tactile/clavier, visibilité, largeur des modules compacts et réinitialisation ; sauvegarde locale par compte, sans dépendance ajoutée
 - [ ] Tester la sauvegarde et vérifier le parcours connecté sur mobile ; actualiser les nouveautés et enregistrer les modifications

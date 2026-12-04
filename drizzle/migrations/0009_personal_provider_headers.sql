@@ -1,0 +1,3 @@
+ALTER TABLE public.user_provider_keys ADD COLUMN IF NOT EXISTS custom_headers jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.user_provider_keys ADD CONSTRAINT user_provider_headers_object CHECK (jsonb_typeof(custom_headers) = 'object');
+COMMENT ON COLUMN public.user_provider_keys.custom_headers IS 'Personal provider HTTP headers. May contain credentials; never include in public provider catalogue or logs.';

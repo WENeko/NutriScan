@@ -12,6 +12,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 interface Props {
   userId: string;
+  embedded?: boolean;
 }
 
 interface Row {
@@ -20,7 +21,7 @@ interface Row {
   lovable_ai_enabled: boolean;
 }
 
-const AdminUsersPanel: React.FC<Props> = ({ userId }) => {
+const AdminUsersPanel: React.FC<Props> = ({ userId, embedded = false }) => {
   const { isAdmin, loading: roleLoading } = useIsAdmin(userId);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,8 +65,8 @@ const AdminUsersPanel: React.FC<Props> = ({ userId }) => {
   const filtered = rows.filter((r) => (r.email ?? "").toLowerCase().includes(q.toLowerCase()));
 
   return (
-    <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up" style={{ animationDelay: "60ms" }}>
-      <div className="flex items-center gap-2 mb-1">
+    <section className={embedded ? "space-y-3" : "bg-card rounded-lg p-5 shadow-card animate-fade-up"}>
+      <div className={embedded ? "hidden" : "flex items-center gap-2 mb-1"}>
         <ShieldCheck className="w-4 h-4 text-primary" />
         <h2 className="font-display font-semibold text-base">Administration — Accès IA</h2>
       </div>

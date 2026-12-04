@@ -37,6 +37,13 @@ describe("dashboard layout", () => {
   });
 });
 describe("evolution layout", () => {
+  it("isolates administration order and folders from other screens and accounts", () => {
+    const layout = groupWithPrevious(reorderDashboardLayout(defaultDashboardLayout("ai_admin"), "admin_cascade", "admin_options"), "admin_options");
+    saveDashboardLayout("alice", layout, "ai_admin");
+    expect(loadDashboardLayout("alice", "ai_admin")).toEqual(layout);
+    expect(loadDashboardLayout("bob", "ai_admin")[0].id).toBe("admin_options");
+    expect(loadDashboardLayout("alice")[0].id).toBe("cycling");
+  });
   it("keeps evolution modules separate from the dashboard", () => {
     expect(defaultDashboardLayout("evolution").map(w => w.id)).toEqual(["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body"]);
     expect(normalizeDashboardLayout([{ id: "water" }, { id: "evo_body", hidden: true }], "evolution")[0]).toEqual({ id: "evo_body", half: false, hidden: true });
