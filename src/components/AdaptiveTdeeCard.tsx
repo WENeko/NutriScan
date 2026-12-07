@@ -5,8 +5,8 @@ import { computeAdaptiveTdee, WINDOW_DAYS } from "@/utils/adaptive-tdee";
 
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export default function AdaptiveTdeeCard({ userId, theoreticalTdee }: { userId: string; theoreticalTdee: number }) {
-  const { data: r } = useQuery({
+export function useAdaptiveTdee(userId: string) {
+  return useQuery({
     queryKey: ["adaptive-tdee", userId],
     enabled: !!userId,
     queryFn: async () => {
@@ -24,6 +24,10 @@ export default function AdaptiveTdeeCard({ userId, theoreticalTdee }: { userId: 
       );
     },
   });
+}
+
+export default function AdaptiveTdeeCard({ userId, theoreticalTdee }: { userId: string; theoreticalTdee: number }) {
+  const { data: r } = useAdaptiveTdee(userId);
   if (!r) return null;
   const gap = r.status === "ok" ? r.tdee - theoreticalTdee : 0;
   return (

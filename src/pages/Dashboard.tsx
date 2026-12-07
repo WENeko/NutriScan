@@ -1,3 +1,4 @@
+import WeeklyCheckinCard from "@/components/WeeklyCheckinCard";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { startForegroundHealthSync } from "@/services/foregroundHealthSync";
@@ -746,6 +747,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                 </div>
               </section>
             )}
+            <WeeklyCheckinCard userId={userId} weightKg={weight} goals={userProfile.goals} onApplied={fetchData} />
             <DashboardLayout key={userId} userId={userId} editing={editingLayout}>
             {dayRoutine?.enabled && <DashboardWidget id="cycling" title="Entraînement & cyclage">
             <section className="bg-card rounded-2xl p-4 shadow-card">

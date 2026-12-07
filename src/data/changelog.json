@@ -1,5 +1,6 @@
 {
   "changes": [
+    { "id": "2026-12-07-weekly-checkin", "sections": [{ "title": "Bilan hebdomadaire", "items": ["Chaque semaine, une carte propose des cibles ajustées selon le métabolisme constaté : protéines conservées, lipides sécurisés, glucides ajustés. Accepter ou ignorer."] }] },
     {
       "id": "2026-12-04-ai-admin-layout-headers",
       "sections": [{ "title": "Administration IA", "items": ["Cartes repliées par défaut et réorganisables avec le crayon ; les cascades se déplacent aussi par glisser-déposer.", "Formats de clés Gemini anciens et nouveaux reconnus, en-têtes personnalisables par fournisseur et cartes DeepSeek, Mistral et Kimi préconfigurées."] }]

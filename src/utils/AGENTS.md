@@ -1,3 +1,4 @@
 - Adaptive TDEE stays pure in `adaptive-tdee.ts`: linear regression in kg/day over a 42-day window so any weigh-in rhythm works; it only informs and never changes goals automatically.
 - Keep meal splitting and same-day calorie carry in `meal-targets.ts`; share profile preferences through `useMealTargets` and render groups within MealHistory so meal actions retain their state.
 - Derive weekly time/end-of-day markers in `meal-targets.ts` from the existing dated budget, interpolating the active local meal slot with its configured carry; without meal targets use elapsed local clock time, never rewrite goals.
+- Weekly check-in proposals stay pure in `weekly-checkin.ts` (proteins kept, fats ≥0.8 g/kg, carbs absorb ±300 kcal max) and apply only on explicit Accept, writing goals_history source `checkin`.
