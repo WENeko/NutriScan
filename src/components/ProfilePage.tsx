@@ -453,6 +453,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
         .eq("user_id", userId);
 
       setLastWeighinRecordedAt(today);
+      window.dispatchEvent(new Event("nutriscan:reminders-changed"));
       toast({
         title: "Pesée enregistrée !",
         description: `Mesures enregistrées pour aujourd'hui (${format(new Date(), "d MMMM yyyy", { locale: fr })}).`,
@@ -497,6 +498,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
       }
 
       toast({ title: "Profil sauvegardé !" });
+      if (subPage === "settings") window.dispatchEvent(new Event("nutriscan:reminders-changed"));
       onBack();
     } catch (error: any) {
       toast({ title: "Erreur", description: error.message, variant: "destructive" });

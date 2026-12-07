@@ -1,5 +1,9 @@
 # Roadmap
 
+## Notifications de pesée
+- [ ] Planifier les rappels Android et actualiser les autorisations ; tests ciblés
+- [ ] Vérifier la réception écran verrouillé et après redémarrage — nouvel APK et téléphone nécessaires
+
 ## Administration IA — demande actuelle
 - [ ] Accordéons fermés, titres épurés et crayon global avec dossiers
 - [ ] Crayon local et déplacement tactile des cascades

@@ -13,6 +13,7 @@ import { initBackNavigation } from "@/lib/backNavigation";
 import AuthPage from "./pages/AuthPage";
 import Dashboard from "./pages/Dashboard";
 import NotFound from "./pages/NotFound";
+import WeighinNotificationSync from "@/components/WeighinNotificationSync";
 
 const queryClient = new QueryClient();
 
@@ -55,8 +56,7 @@ function AuthGuard() {
     );
   }
 
-  if (!userId) return <AuthPage />;
-  return <Dashboard userId={userId} />;
+  return <><WeighinNotificationSync userId={userId} />{userId ? <Dashboard userId={userId} /> : <AuthPage />}</>;
 }
 
 const App = () => (

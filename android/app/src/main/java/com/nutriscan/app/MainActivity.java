@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(LocalAiGalleryPlugin.class);
     registerPlugin(NutriScanWidgetsPlugin.class);
     registerPlugin(AppSettingsPlugin.class);
+    registerPlugin(com.capacitorjs.plugins.localnotifications.LocalNotificationsPlugin.class);
     registerPlugin(NutritionWriterPlugin.class);
     registerPlugin(ApkUpdaterPlugin.class);
     registerPlugin(LayaVisionPlugin.class);
