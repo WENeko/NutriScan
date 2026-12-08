@@ -66,14 +66,14 @@ export function syncWeighinNotifications(userId: string | null) {
       dates = weighinDates(profile.data, last);
     }
     const pending = await LocalNotifications.getPending();
-    const ours = pending.notifications.filter(n => (n.id >= FIRST_ID && n.id < FIRST_ID + COUNT) || n.id === TEST_ID);
+    const ours = pending.notifications.filter(n => (n.id >= FIRST_ID && n.id < FIRST_ID + COUNT) || (!userId && n.id === TEST_ID));
     if (ours.length) await LocalNotifications.cancel({ notifications: ours.map(n => ({ id: n.id })) });
     if (!userId || (await LocalNotifications.checkPermissions()).display !== "granted" || !dates.length) return;
     await createChannel();
     const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === "granted";
     await LocalNotifications.schedule({ notifications: dates.map((at, i) => ({
       id: FIRST_ID + i, title: "Rappel de pesée", body: "Si vous le souhaitez, prenez un instant pour mettre à jour vos mesures dans NutriScan.",
-      channelId: CHANNEL, smallIcon: "ic_stat_reminder", isExact: exact,
+      channelId: CHANNEL, smallIcon: "ic_stat_reminder", isExactNotification: exact,
       schedule: { at, allowWhileIdle: true }, extra: { kind: "weighin" },
     })) });
   };
@@ -85,5 +85,5 @@ export async function testWeighinNotification() {
   if (Capacitor.getPlatform() !== "android") throw new Error("Disponible dans l’application Android.");
   if ((await LocalNotifications.checkPermissions()).display !== "granted") throw new Error("Autorisez d’abord les notifications.");
   await createChannel();
-  await LocalNotifications.schedule({ notifications: [{ id: TEST_ID, title: "Notifications NutriScan", body: "Votre notification de test fonctionne.", channelId: CHANNEL, smallIcon: "ic_stat_reminder" }] });
+  await LocalNotifications.schedule({ notifications: [{ id: TEST_ID, title: "Notifications NutriScan", body: "Votre notification de test fonctionne.", channelId: CHANNEL, smallIcon: "ic_stat_reminder", isExactNotification: false, schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
 }

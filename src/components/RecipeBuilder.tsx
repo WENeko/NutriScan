@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
@@ -92,6 +94,30 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
   const [recipeName, setRecipeName] = useState("");
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [portions, setPortions] = useState(1);
+  const [recipeUrl, setRecipeUrl] = useState("");
+  const [importing, setImporting] = useState(false);
+
+  const importRecipe = async () => {
+    const parsed = z.string().trim().url().max(2000).safeParse(recipeUrl);
+    if (!parsed.success) { toast({ title: "Lien de recette invalide", variant: "destructive" }); return; }
+    setImporting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("import-recipe", { body: { url: parsed.data } });
+      if (error) {
+        let message = "Import impossible. Vérifiez le lien ou copiez les ingrédients.";
+        try { message = (await error.context.json()).error || message; } catch { /* network error */ }
+        throw new Error(message);
+      }
+      if (!Array.isArray(data?.ingredients) || !data.ingredients.length) throw new Error("Aucun ingrédient trouvé.");
+      setRecipeName(data.name || "");
+      if (data.portions) setPortions(data.portions);
+      setAddTextInput(data.ingredients.join("\n"));
+      setAddMode("text");
+      toast({ title: "Ingrédients importés", description: "Vérifiez la liste et le nombre de portions, puis lancez l’analyse. Rien n’est enregistré automatiquement." });
+    } catch (e) {
+      toast({ title: "Import impossible", description: (e as Error).message, variant: "destructive" });
+    } finally { setImporting(false); }
+  };
 
   // Add ingredient state (mirrors MealHistory edit)
   const [addMode, setAddMode] = useState<AddMode | null>(null);
@@ -218,16 +244,13 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
     setAddAnalyzing(true);
     try {
       const data = await analyzeMeal({ text: addTextInput });
-      const item = data?.items?.[0];
-      if (item) {
+      if (!data?.items?.length) throw new Error("Aucun ingrédient analysé. La liste a été conservée.");
+      const added = data.items.map(item => {
         const w = parseFloat(item.estimated_weight_g || item.weight_g || "100") || 100;
-        setIngredients((prev) => [...prev, {
-          name: item.name || addTextInput,
-          weightG: w,
-          per100: toPer100FromItem(item, w),
-        }]);
-        toast({ title: "Ingrédient ajouté !" });
-      }
+        return { name: item.name || addTextInput, weightG: w, per100: toPer100FromItem(item, w) };
+      });
+      setIngredients(prev => [...prev, ...added]);
+      toast({ title: "Ingrédients ajoutés !", description: "Vérifiez les quantités et les valeurs avant d’enregistrer." });
       setAddTextInput("");
       setAddMode(null);
     } catch (e: any) {
@@ -348,6 +371,17 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
         {editFoodId ? "Modifier la recette" : "Créer à partir d'ingrédients"}
       </h2>
 
+      {!editFoodId && ingredients.length === 0 && (
+        <div className="space-y-2 rounded-xl bg-muted/50 p-3">
+          <Label htmlFor="recipe-url" className="text-xs">Importer depuis un lien</Label>
+          <Input id="recipe-url" type="url" value={recipeUrl} onChange={e => setRecipeUrl(e.target.value)} placeholder="https://…" disabled={importing || addAnalyzing} />
+          <Button variant="outline" className="w-full" onClick={() => void importRecipe()} disabled={importing || addAnalyzing || !recipeUrl.trim()}>
+            {importing ? "Lecture de la recette…" : "Importer les ingrédients"}
+          </Button>
+          <p className="text-xs text-muted-foreground">Marmiton, 750g, CuisineAZ, Journal des Femmes, BBC Good Food et Allrecipes. Import sans IA ; analyse avec vos modèles habituels après vérification.</p>
+        </div>
+      )}
+
       <div className="space-y-1">
         <Label className="text-xs text-muted-foreground">Nom de la recette *</Label>
         <Input value={recipeName} onChange={(e) => setRecipeName(e.target.value)} placeholder="Ex: Mon granola maison" className="h-10 rounded-xl" />
@@ -423,7 +457,7 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
 
       {addMode === "text" && (
         <div className="bg-card rounded-lg p-2 space-y-2 animate-fade-up shadow-card">
-          <Input value={addTextInput} onChange={(e) => setAddTextInput(e.target.value)} placeholder="Ex: 200g de riz blanc" className="h-8 text-xs rounded-md" />
+          <Textarea aria-label="Ingrédients à analyser" value={addTextInput} onChange={(e) => setAddTextInput(e.target.value)} placeholder="Ex: 200g de riz blanc" className="min-h-24 text-xs rounded-md" disabled={addAnalyzing} />
           <div className="flex gap-1.5">
             <button onClick={() => setAddMode(null)} className="flex-1 py-1.5 text-xs rounded-md bg-muted">Annuler</button>
             <button onClick={addIngredientText} disabled={addAnalyzing} className="flex-1 py-1.5 text-xs rounded-md nutri-gradient text-primary-foreground">

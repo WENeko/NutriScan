@@ -1,0 +1,50 @@
+import { act, fireEvent, render, screen, waitFor, within, cleanup } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import AppPermissionsSettings from "./AppPermissionsSettings";
+const m = vi.hoisted(() => ({ permissions: vi.fn(), request: vi.fn(), exact: vi.fn(), changeExact: vi.fn(), test: vi.fn(), resume: null as null | ((s: { isActive: boolean }) => void) }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" }, registerPlugin: () => ({ openNotificationSettings: vi.fn() }) }));
+vi.mock("@capacitor/app", () => ({ App: { addListener: (_: string, fn: any) => { m.resume = fn; return Promise.resolve({ remove: vi.fn() }); } } }));
+vi.mock("@capacitor/camera", () => ({ Camera: { checkPermissions: async () => ({ camera: "granted", photos: "granted" }) } }));
+vi.mock("@capacitor/local-notifications", () => ({ LocalNotifications: { checkPermissions: m.permissions, requestPermissions: m.request, checkExactNotificationSetting: m.exact, changeExactNotificationSetting: m.changeExact } }));
+vi.mock("@/services/weighinNotifications", () => ({ REMINDERS_CHANGED: "nutriscan:reminders-changed", testWeighinNotification: m.test }));
+vi.mock("@/services/nutritionWriter", () => ({ isNutritionWriterAvailable: async () => false, hasNutritionWritePermission: vi.fn(), requestNutritionWritePermission: vi.fn(), isNutritionSyncEnabled: () => false, setNutritionSyncEnabled: vi.fn() }));
+vi.mock("@/services/healthConnectReconciler", () => ({ cleanResyncNutrition: vi.fn() }));
+vi.mock("@/services/health-connect", () => ({ checkHealthPermissions: async () => true, requestHealthPermissions: vi.fn() }));
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.permissions.mockResolvedValue({ display: "prompt" });
+  m.exact.mockResolvedValue({ exact_alarm: "denied" });
+  m.test.mockResolvedValue(undefined);
+});
+afterEach(cleanup);
+const notificationRow = () => screen.getByText("Notifications", { exact: true }).parentElement!.parentElement!;
+it("montre À autoriser puis supprime Autoriser après accord et active le test", async () => {
+  render(<AppPermissionsSettings />);
+  await waitFor(() => expect(within(notificationRow()).getByText("À autoriser")).toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Tester la notification" })).toBeDisabled();
+  m.request.mockResolvedValue({ display: "granted" });
+  m.permissions.mockResolvedValue({ display: "granted" });
+  fireEvent.click(within(notificationRow()).getByRole("button", { name: "Autoriser" }));
+  await waitFor(() => expect(within(notificationRow()).getByText("Accordée")).toBeInTheDocument());
+  expect(within(notificationRow()).queryByRole("button", { name: "Autoriser" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Tester la notification" }));
+  await waitFor(() => expect(m.test).toHaveBeenCalledTimes(1));
+});
+it("relit le refus au retour depuis les paramètres Android", async () => {
+  m.permissions.mockResolvedValue({ display: "granted" });
+  render(<AppPermissionsSettings />);
+  await waitFor(() => expect(within(notificationRow()).getByText("Accordée")).toBeInTheDocument());
+  m.permissions.mockResolvedValue({ display: "denied" });
+  await act(async () => { m.resume!({ isActive: true }); });
+  await waitFor(() => expect(within(notificationRow()).getByText("Refusée")).toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Tester la notification" })).toBeDisabled();
+});
+it("permet d'activer les horaires précis séparément", async () => {
+  render(<AppPermissionsSettings />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Autoriser les horaires précis" })).toBeInTheDocument());
+  m.exact.mockResolvedValue({ exact_alarm: "granted" });
+  fireEvent.click(screen.getByRole("button", { name: "Autoriser les horaires précis" }));
+  await waitFor(() => expect(screen.getByText("Horaires précis autorisés.")).toBeInTheDocument());
+  expect(m.changeExact).toHaveBeenCalledTimes(1);
+});

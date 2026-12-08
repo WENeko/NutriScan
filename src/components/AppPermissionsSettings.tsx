@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { REMINDERS_CHANGED, testWeighinNotification } from "@/services/weighinNotifications";
 import { ShieldCheck, Camera as CameraIcon, Images, HeartPulse, Bell, RefreshCw, ExternalLink, Utensils } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -14,7 +17,7 @@ import { cleanResyncNutrition } from "@/services/healthConnectReconciler";
 import { checkHealthPermissions, requestHealthPermissions } from "@/services/health-connect";
 import { useToast } from "@/hooks/use-toast";
 
-type Status = "granted" | "denied" | "unknown" | "unavailable";
+type Status = "granted" | "denied" | "unknown" | "unavailable" | "prompt";
 
 interface PermItem {
   id: string;
@@ -28,6 +31,7 @@ interface PermItem {
 const STATUS_META: Record<Status, { label: string; className: string }> = {
   granted: { label: "Accordée", className: "bg-primary/15 text-primary" },
   denied: { label: "Refusée", className: "bg-destructive/15 text-destructive" },
+  prompt: { label: "À autoriser", className: "bg-muted text-muted-foreground" },
   unknown: { label: "À vérifier", className: "bg-muted text-muted-foreground" },
   unavailable: { label: "Web / indisponible", className: "bg-muted text-muted-foreground" },
 };
@@ -36,8 +40,6 @@ const STATUS_META: Record<Status, { label: string; className: string }> = {
 type AppSettingsPluginType = {
   openAppSettings(): Promise<void>;
   openNotificationSettings(): Promise<void>;
-  checkNotifications(): Promise<{ status: string }>;
-  requestNotifications(): Promise<{ status: string }>;
 };
 
 async function getAppSettingsPlugin(): Promise<AppSettingsPluginType> {
@@ -52,7 +54,9 @@ const AppPermissionsSettings: React.FC = () => {
   const [camera, setCamera] = useState<Status>(isNative ? "unknown" : "unavailable");
   const [photos, setPhotos] = useState<Status>(isNative ? "unknown" : "unavailable");
   const [health, setHealth] = useState<Status>(isNative ? "unknown" : "unavailable");
-  const [notifications, setNotifications] = useState<Status>("unknown");
+  const [notifications, setNotifications] = useState<Status>("prompt");
+  const [exactAlarm, setExactAlarm] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [nutriWrite, setNutriWrite] = useState<Status>(isNative ? "unknown" : "unavailable");
   const [nutriSync, setNutriSync] = useState<boolean>(isNutritionSyncEnabled());
   const [loading, setLoading] = useState(false);
@@ -98,18 +102,17 @@ const AppPermissionsSettings: React.FC = () => {
         }
       }
       if (isNative) {
-        // WebView Android : l'API Notification du navigateur est absente → plugin natif.
         try {
-          const AppSettings = await getAppSettingsPlugin();
-          const res = await AppSettings.checkNotifications();
-          setNotifications(res?.status === "granted" ? "granted" : "denied");
+          const res = await LocalNotifications.checkPermissions();
+          setNotifications(res.display === "granted" ? "granted" : res.display === "denied" ? "denied" : "prompt");
+          if (Capacitor.getPlatform() === "android") {
+            setExactAlarm((await LocalNotifications.checkExactNotificationSetting()).exact_alarm === "granted");
+          }
         } catch {
-          setNotifications("unknown");
+          setNotifications("unavailable");
         }
-      } else if (typeof Notification !== "undefined") {
-        const p = Notification.permission;
-        setNotifications(p === "granted" ? "granted" : p === "denied" ? "denied" : "unknown");
       } else {
+        // Browser permission does not enable Android's scheduled reminders.
         setNotifications("unavailable");
       }
     } finally {
@@ -119,7 +122,14 @@ const AppPermissionsSettings: React.FC = () => {
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    const visible = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", visible);
+    const listener = isNative ? App.addListener("appStateChange", state => { if (state.isActive) void refresh(); }) : null;
+    return () => {
+      document.removeEventListener("visibilitychange", visible);
+      void listener?.then(handle => handle.remove());
+    };
+  }, [refresh, isNative]);
 
   const requestCamera = async () => {
     try {
@@ -168,39 +178,43 @@ const AppPermissionsSettings: React.FC = () => {
   };
 
   const requestNotifications = async () => {
-    if (isNative) {
-      try {
-        const AppSettings = await getAppSettingsPlugin();
-        const res = await AppSettings.requestNotifications();
-        const granted = res?.status === "granted";
-        setNotifications(granted ? "granted" : "denied");
-        if (!granted) {
-          // Refus définitif (Android 13+) : seul le panneau système peut réactiver.
-          toast({
-            title: "Notifications désactivées",
-            description: "Ouverture des réglages de notifications de NutriScan…",
-          });
-          try {
-            await AppSettings.openNotificationSettings();
-          } catch {
-            /* ignore */
-          }
-        }
-      } catch (e: any) {
-        toast({ title: "Notifications indisponibles", description: e?.message, variant: "destructive" });
+    try {
+      const res = await LocalNotifications.requestPermissions();
+      if (res.display === "denied") {
+        await (await getAppSettingsPlugin()).openNotificationSettings();
       }
-      return;
+      await refresh();
+      window.dispatchEvent(new Event(REMINDERS_CHANGED));
+    } catch (e) {
+      toast({ title: "Notifications indisponibles", description: (e as Error).message, variant: "destructive" });
     }
-    if (typeof Notification === "undefined") return;
-    const res = await Notification.requestPermission();
-    setNotifications(res === "granted" ? "granted" : "denied");
+  };
+
+  const testNotification = async () => {
+    setTesting(true);
+    try {
+      await testWeighinNotification();
+      toast({ title: "Test lancé", description: "La notification arrivera dans quelques secondes. Vous pouvez verrouiller l’écran." });
+    } catch (e) {
+      toast({ title: "Test impossible", description: (e as Error).message, variant: "destructive" });
+    } finally { setTesting(false); }
+  };
+
+  const allowExactAlarms = async () => {
+    try {
+      await LocalNotifications.changeExactNotificationSetting();
+      await refresh();
+      window.dispatchEvent(new Event(REMINDERS_CHANGED));
+    } catch (e) {
+      toast({ title: "Réglage indisponible", description: (e as Error).message, variant: "destructive" });
+    }
   };
 
   const items: PermItem[] = [
     { id: "camera", icon: CameraIcon, label: "Caméra", desc: "Photographier un repas pour l'analyse IA", status: camera, request: isNative ? requestCamera : undefined },
     { id: "photos", icon: Images, label: "Photos / Galerie", desc: "Choisir une photo existante à analyser", status: photos, request: isNative ? requestCamera : undefined },
     { id: "health", icon: HeartPulse, label: "Santé Connect", desc: "Poids, masse grasse, calories sportives, pas", status: health, request: isNative ? requestHealth : undefined },
-    { id: "notifications", icon: Bell, label: "Notifications", desc: "Rappels de pesée et confirmations rapides", status: notifications, request: requestNotifications },
+    { id: "notifications", icon: Bell, label: "Notifications", desc: isNative ? "Rappels de pesée sur le téléphone" : "Rappels planifiés disponibles dans l’application Android", status: notifications, request: isNative ? requestNotifications : undefined },
   ];
 
   const openSystemSettings = async () => {
@@ -249,7 +263,7 @@ const AppPermissionsSettings: React.FC = () => {
               <span className={`text-[10px] font-semibold px-2 py-1 rounded-full whitespace-nowrap ${meta.className}`}>
                 {meta.label}
               </span>
-              {item.request && item.status !== "granted" && (
+              {item.request && item.status !== "granted" && item.status !== "unavailable" && (
                 <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => void item.request?.()}>
                   Autoriser
                 </Button>
@@ -258,6 +272,18 @@ const AppPermissionsSettings: React.FC = () => {
           );
         })}
       </div>
+
+      {Capacitor.getPlatform() === "android" && (
+        <div className="mt-3 space-y-2">
+          <Button variant="outline" className="w-full rounded-xl" disabled={notifications !== "granted" || testing} onClick={() => void testNotification()}>
+            <Bell className="w-4 h-4 mr-2" />Tester la notification
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {exactAlarm ? "Horaires précis autorisés." : "Sans alarmes précises, Android peut retarder les rappels en veille."}
+          </p>
+          {!exactAlarm && <Button variant="outline" className="w-full rounded-xl" onClick={() => void allowExactAlarms()}>Autoriser les horaires précis</Button>}
+        </div>
+      )}
 
       <div className="flex items-center gap-3 p-3 mt-2 rounded-xl bg-muted/50">
         <Utensils className="w-4 h-4 text-primary shrink-0" />
