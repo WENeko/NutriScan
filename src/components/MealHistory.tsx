@@ -1155,7 +1155,12 @@ const [searchQuery, setSearchQuery] = useState("");
               <span className={`text-xs tabular-nums ${slot.consumed.calories > slot.target.calories ? "text-destructive" : "text-muted-foreground"}`}>{Math.round(slot.consumed.calories)} / {Math.round(slot.target.calories)} kcal</span>
             </summary>
             <Progress aria-label={`Calories ${slot.label}`} className="h-1.5 bg-muted" value={slot.target.calories > 0 ? Math.min(100, slot.consumed.calories / slot.target.calories * 100) : 0} />
-            {slot.reported > 0 && <p className="text-[10px] text-muted-foreground">Dont {Math.round(slot.reported)} kcal reportées</p>}
+            {slot.reported !== 0 && (
+              <p className="text-[10px] text-muted-foreground">
+                {slot.reported > 0 ? `Dont +${Math.round(slot.reported)} kcal reportées` : `Ajusté de ${Math.round(slot.reported)} kcal`}
+              </p>
+            )}
+
             {mealTargets.settings.showMacros && <div className="grid grid-cols-3 gap-1 text-[10px] text-muted-foreground tabular-nums">
               <span>P : {Math.round(slot.consumed.proteins)}/{Math.round(slot.target.proteins)} g</span>
               <span>G : {Math.round(slot.consumed.carbs)}/{Math.round(slot.target.carbs)} g</span>
