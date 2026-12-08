@@ -59,7 +59,7 @@ jobs:
 
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || npm install
 
       # FF doit s'incrémenter à chaque build : le fichier android/version.properties
       # versionné est identique à chaque run, on repart donc du plus haut tag publié.
