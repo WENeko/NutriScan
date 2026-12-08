@@ -21,17 +21,44 @@ export const hourOf = (d: Date) => d.getHours() + d.getMinutes() / 60;
 export const currentSlotId = (slots: MealSlot[], now = new Date()) => [...slots].reverse().find(s => hourOf(now) >= s.startHour)?.id;
 const numeric = (n: number) => Number.isFinite(n) ? Math.max(0, n) : 0;
 export function buildMealTargets<T extends TargetMeal>(settings: MealTargetSettings, goals: MealTargetTotals, meals: T[], now = new Date()) {
-  let carry = 0;
-  return settings.slots.map((slot, index) => {
+  const dailyKcal = numeric(goals.calories);
+  const nowH = hourOf(now);
+  const slotsData = settings.slots.map((slot, index) => {
     const next = settings.slots[index + 1];
     const entries = meals.filter(meal => { const d = new Date(meal.timestamp); return d.toDateString() === now.toDateString() && hourOf(d) >= slot.startHour && hourOf(d) < (next?.startHour ?? 24); });
     const consumed = entries.reduce((sum, m) => ({ calories: sum.calories + numeric(m.total_calories), proteins: sum.proteins + numeric(m.total_proteins), carbs: sum.carbs + numeric(m.total_carbs), fats: sum.fats + numeric(m.total_fats) }), { calories: 0, proteins: 0, carbs: 0, fats: 0 });
-    const reported = settings.carryCalories ? carry : 0;
-    const target = { calories: numeric(goals.calories) * slot.percent / 100 + reported, proteins: numeric(goals.proteins) * slot.percent / 100, carbs: numeric(goals.carbs) * slot.percent / 100, fats: numeric(goals.fats) * slot.percent / 100 };
-    carry = next && hourOf(now) >= next.startHour ? Math.max(0, target.calories - consumed.calories) : 0;
-    return { ...slot, meals: entries, consumed, target, reported };
+    const baseKcal = dailyKcal * slot.percent / 100;
+    return { ...slot, meals: entries, consumed, baseKcal, targetKcal: baseKcal };
   });
+
+  if (settings.carryCalories) {
+    for (let i = 0; i < slotsData.length - 1; i++) {
+      const next = slotsData[i + 1];
+      if (nowH >= next.startHour) {
+        const delta = slotsData[i].targetKcal - slotsData[i].consumed.calories;
+        const remPct = slotsData.slice(i + 1).reduce((sum, s) => sum + s.percent, 0);
+        if (remPct > 0) {
+          for (let j = i + 1; j < slotsData.length; j++) {
+            slotsData[j].targetKcal = Math.max(0, slotsData[j].targetKcal + delta * (slotsData[j].percent / remPct));
+          }
+        }
+      }
+    }
+  }
+
+  return slotsData.map(slot => ({
+    id: slot.id, label: slot.label, percent: slot.percent, startHour: slot.startHour,
+    meals: slot.meals, consumed: slot.consumed,
+    reported: settings.carryCalories ? slot.targetKcal - slot.baseKcal : 0,
+    target: {
+      calories: slot.targetKcal,
+      proteins: numeric(goals.proteins) * slot.percent / 100,
+      carbs: numeric(goals.carbs) * slot.percent / 100,
+      fats: numeric(goals.fats) * slot.percent / 100,
+    },
+  }));
 }
+
 
 /** Weekly markers keep the dated weekly plan intact; only today's pace is interpolated. */
 export function weeklyBudgetMarkers(settings: MealTargetSettings, goals: MealTargetTotals, meals: TargetMeal[], endOfDay: number, now = new Date()) {
