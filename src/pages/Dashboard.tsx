@@ -281,10 +281,16 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
       }
       const override: DayType | null = exception?.day_type === "training" || exception?.day_type === "rest" ? exception.day_type : null;
       const weekDays = buildWeekStrip(cycling, now, {});
-      const { data: weekRows } = await supabase.from("training_day_overrides").select("local_date, day_type")
-        .eq("user_id", userId).gte("local_date", weekDays[0].date).lte("local_date", weekDays[6].date);
+      const [{ data: weekRows }, { data: weekSnaps }] = await Promise.all([
+        supabase.from("training_day_overrides").select("local_date, day_type")
+          .eq("user_id", userId).gte("local_date", weekDays[0].date).lte("local_date", weekDays[6].date),
+        supabase.from("goals_history").select("recorded_at, calories, proteins, carbs, fats")
+          .eq("user_id", userId).gte("recorded_at", weekDays[0].date).lte("recorded_at", weekDays[6].date),
+      ]);
       const wk: Record<string, DayType> = {};
       (weekRows ?? []).forEach((r: any) => { if (r.day_type === "training" || r.day_type === "rest") wk[r.local_date] = r.day_type; });
+      const snaps: Record<string, any> = {};
+      (weekSnaps ?? []).forEach((s: any) => { snaps[s.recorded_at] = s; });
       setWeekOverrides(wk);
       setDayOverride(override);
       setDayRoutine(cycling);
@@ -310,8 +316,8 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
         .from("goals_history")
         .upsert(todaySnap, { onConflict: "user_id,recorded_at" });
 
-      // Live weekly plan: each local date gets its own routine/exception.
-      const budget = weeklyGoals(baseGoals, cycling, now, currentWeight, wk);
+      // Live weekly plan: each local date gets its own routine/exception and respects historical snapshots.
+      const budget = weeklyGoals(baseGoals, cycling, now, currentWeight, wk, snaps);
       setWeeklyCalorieTarget(budget.total);
       setWeeklyElapsedTarget(budget.elapsed);
     }
