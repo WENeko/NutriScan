@@ -15,15 +15,16 @@ describe("sept jours sportifs locaux révolus", () => {
       "2026-10-28", "2026-10-27", "2026-10-26", "2026-10-25", "2026-10-24", "2026-10-23", "2026-10-22",
     ]);
   });
-  it("inclut les jours sans activité et exclut aujourd'hui même si des séances sont importées", async () => {
+  it("calcule la moyenne sur les 14 jours fermés des 2 semaines complètes", async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 29, 0, 15));
     for (const fn of [query.select, query.eq, query.gte]) fn.mockReturnValue(query);
     const sample = (day: string, kcal: number) => ({ recorded_date: day, source_package: "watch", start_time: `${day}T17:00:00Z`, end_time: `${day}T18:00:00Z`, value_kcal: kcal });
-    query.lte.mockResolvedValue({ data: [sample("2026-10-28", 700), sample("2026-10-29", 1400), sample("2026-10-21", 2100)] });
+    query.lte.mockResolvedValue({ data: [sample("2026-10-15", 700), sample("2026-10-20", 700)] });
     expect(await computeSmoothedDailySport("user", ["watch"])).toBe(100);
-    expect(query.gte).toHaveBeenCalledWith("recorded_date", "2026-10-22");
-    expect(query.lte).toHaveBeenCalledWith("recorded_date", "2026-10-28");
+    expect(query.gte).toHaveBeenCalledWith("recorded_date", "2026-10-12");
+    expect(query.lte).toHaveBeenCalledWith("recorded_date", "2026-10-25");
   });
+
   it("ajoute la moyenne sportive une seule fois au budget de maintien", () => {
     const input = { weight_kg: 70, height_cm: 175, age: 30, gender: "male", activity_level: "sedentary", goal_type: "maintain" };
     expect(calculateScientificGoals({ ...input, sport_daily_avg: 100 }).calories - calculateScientificGoals(input).calories).toBe(100);
