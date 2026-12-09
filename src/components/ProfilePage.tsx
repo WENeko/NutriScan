@@ -1193,7 +1193,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
                 <Label className="text-xs text-muted-foreground">Calories sport/jour</Label>
                 <NumericInput value={sportCalories} onChange={setSportCalories} displayDecimals={0} className="h-10 rounded-xl" />
               </div>
-              <div className="mt-3 text-sm text-muted-foreground">Sport moyen 7 jours révolus : <span className="font-semibold text-primary">{Math.round(sportDailyAvg)} kcal/j</span></div>
+              <div className="mt-3 text-sm text-muted-foreground">Sport moyen 2 semaines complètes : <span className="font-semibold text-primary">{Math.round(sportDailyAvg)} kcal/j</span></div>
             </section>
             <DataSourcesSettings onSportSourcesChange={async (sources) => {
               setSportAllowedSources(sources);
