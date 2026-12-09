@@ -16,6 +16,7 @@ import {
 } from "@/utils/nutrients-helpers";
 import { writeMealToHealthConnect } from "./nutritionWriter";
 import { normalizeWorkoutContext, type WorkoutContext } from "@/utils/metabolic-quality";
+import { shadowSaveMeal } from "./local-db/shadow-write";
 
 const PERSO_ENABLED = false;
 
@@ -189,6 +190,9 @@ export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMea
 
   // Écriture vers Health Connect (Android natif) — non bloquant
   void writeMealToHealthConnect(primaryMeal.id, mealData, items).catch(() => {});
-
+  
+  // Double écriture locale SQLite — non bloquant
+  void shadowSaveMeal(primaryMeal, items).catch(() => {});
+  
   return { lovable: primaryMeal, personal: null as PersoBridgeResult | null };
 };
