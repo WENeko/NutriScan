@@ -14,6 +14,9 @@ import AuthPage from "./pages/AuthPage";
 import Dashboard from "./pages/Dashboard";
 import NotFound from "./pages/NotFound";
 import WeighinNotificationSync from "@/components/WeighinNotificationSync";
+import { initOpportunisticBackup } from "@/services/local-db/backup-scheduler";
+import { executeScheduledBackup } from "@/services/local-db/backup-service";
+import { InitialSeedDialog } from "@/components/local-db/InitialSeedDialog";
 
 const queryClient = new QueryClient();
 
@@ -26,7 +29,9 @@ function AuthGuard() {
     authService.initializeDeepLinkListener();
     // Bouton retour matériel → page précédente dans la navigation de l'app
     void initBackNavigation();
-
+    // Sauvegarde automatique opportuniste (SQLite)
+    initOpportunisticBackup(executeScheduledBackup);
+    
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         console.log('Auth state changed:', _event, session?.user?.email);
@@ -56,7 +61,13 @@ function AuthGuard() {
     );
   }
 
-  return <><WeighinNotificationSync userId={userId} />{userId ? <Dashboard userId={userId} /> : <AuthPage />}</>;
+  return (
+    <>
+      <WeighinNotificationSync userId={userId} />
+      <InitialSeedDialog />
+      {userId ? <Dashboard userId={userId} /> : <AuthPage />}
+    </>
+  );
 }
 
 const App = () => (
