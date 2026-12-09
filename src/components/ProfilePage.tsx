@@ -48,6 +48,7 @@ interface SuggestedCustom extends CustomNutrientDef {}
 interface ProfilePageProps {
   userId: string;
   onBack: () => void;
+  initialSubPage?: "identity";
 }
 
 const ACTIVITY_LEVELS = [
@@ -113,7 +114,7 @@ const MASS_GAIN_PHASES = [
   { value: "stabilization", label: "Stabilisation", surplus: 500, desc: "Consolidation des acquis (+500 kcal). Gain estimé : ~0.5 kg/sem." },
 ];
 
-const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
+const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPage }) => {
   const [weight, setWeight] = useState<number>(70);
   const [height, setHeight] = useState<number>(175);
   const [dateOfBirth, setDateOfBirth] = useState<string>("");
@@ -174,7 +175,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
   const [microOverrides, setMicroOverrides] = useState<MicroOverrides>({});
 
   // Sub-page navigation
-  const [subPage, setSubPage] = useState<SubPage>(null);
+  const [subPage, setSubPage] = useState<SubPage>(initialSubPage ?? null);
   const hasUpdate = useHasUpdate();
 
   // Health Connect sync state
@@ -835,6 +836,23 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
               </section>
             )}
 
+            <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up" style={{ animationDelay: "30ms" }}>
+              <h2 className="font-display font-semibold text-base mb-3">Objectif corporel</h2>
+              <div className="flex gap-2">
+                {GOAL_TYPES.map((g) => (
+                  <button
+                    key={g.value}
+                    onClick={() => setGoalType(g.value)}
+                    className={`flex-1 py-3 rounded-xl text-xs font-semibold transition-all ${
+                      goalType === g.value ? "nutri-gradient text-primary-foreground shadow-float" : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    <div>{g.label}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {goalsMode === "scientific" && (
               <>
             <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up">
@@ -879,22 +897,6 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack }) => {
               )}
             </section>
 
-            <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up" style={{ animationDelay: "30ms" }}>
-              <h2 className="font-display font-semibold text-base mb-3">Objectif corporel</h2>
-              <div className="flex gap-2">
-                {GOAL_TYPES.map((g) => (
-                  <button
-                    key={g.value}
-                    onClick={() => setGoalType(g.value)}
-                    className={`flex-1 py-3 rounded-xl text-xs font-semibold transition-all ${
-                      goalType === g.value ? "nutri-gradient text-primary-foreground shadow-float" : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    <div>{g.label}</div>
-                  </button>
-                ))}
-              </div>
-            </section>
 
             {goalType !== "maintain" && (
               <section className="bg-card rounded-2xl p-5 shadow-card animate-fade-up" style={{ animationDelay: "60ms" }}>

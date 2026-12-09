@@ -1,5 +1,6 @@
 {
   "changes": [
+    { "id": "2026-12-09-checkin-body-targets", "sections": [{ "title": "Bilan hebdomadaire et objectifs", "items": ["Choix Perte de gras / Maintien / Prise de muscle disponible dans tous les modes, sans écraser les cibles manuelles. Le bilan signale une cible corporelle manquante avec accès direct, la distance restante, et propose le maintien quand la cible est atteinte."] }] },
     { "id": "2026-12-08-recipe-url-import", "sections": [{ "title": "Recettes par lien", "items": ["Import gratuit des listes d’ingrédients structurées depuis six sites de recettes. Vérification de la liste et des portions avant analyse habituelle et enregistrement explicite."] }] },
     { "id": "2026-12-08-notifications-permissions-finalization", "sections": [{ "title": "Rappels et autorisations", "items": ["État des notifications relu depuis Android et actualisé au retour dans l’application. Bouton de test et réglage des horaires précis, avec rappels différés si cette autorisation est refusée."] }] },
     { "id": "2026-12-07-weighin-local-notifications", "sections": [{ "title": "Notifications Android", "items": ["Vrais rappels de pesée planifiés sur le téléphone selon la fréquence et l’heure choisies, y compris en veille. Autorisations actualisées au retour dans l’application, réglage des alarmes précises et bouton de test."] }] },

@@ -10,3 +10,11 @@ describe("proposeCheckin", () => {
   it("aucune proposition sous 50 kcal d'écart", () => { expect(proposeCheckin(cur, 2430, 80, "maintain")).toBeNull(); });
   it("plancher lipides 0,8 g/kg", () => { expect(proposeCheckin({ ...cur, fats: 40 }, 2600, 80, "maintain")!.fats).toBe(64); });
 });
+
+import { targetStatus } from "./weekly-checkin";
+describe("targetStatus", () => {
+  it("cible manquante en prise de muscle", () => { expect(targetStatus("bulk", {}, { muscle: 60 })).toEqual({ kind: "missing", metric: "muscle" }); });
+  it("sèche : reste 2 %", () => { expect(targetStatus("cut", { fat: 12 }, { fat: 14 })).toEqual({ kind: "progress", metric: "fat", remaining: 2 }); });
+  it("prise de muscle atteinte", () => { expect(targetStatus("bulk", { muscle: 60 }, { muscle: 60.5 })?.kind).toBe("reached"); });
+  it("maintien : aucune alerte", () => { expect(targetStatus("maintain", {}, {})).toBeNull(); });
+});

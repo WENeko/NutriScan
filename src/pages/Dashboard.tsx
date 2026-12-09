@@ -95,6 +95,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   const [allMeals, setAllMeals] = useState<Meal[]>([]);
   const [favoriteMeals, setFavoriteMeals] = useState<Meal[]>([]);
   const [showProfile, setShowProfile] = useState(false);
+  const [profileStart, setProfileStart] = useState<"identity" | undefined>();
   const [showDataSources, setShowDataSources] = useState(false);
   const [showProteinPerKg, setShowProteinPerKg] = useState(() => localStorage.getItem("nutriscan:protein-per-kg") !== "0");
   const [showFavorites, setShowFavorites] = useState(false);
@@ -640,7 +641,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   }
 
   if (showProfile) {
-    return <ProfilePage userId={userId} onBack={() => { setShowProfile(false); fetchData(); }} />;
+    return <ProfilePage userId={userId} initialSubPage={profileStart} onBack={() => { setShowProfile(false); setProfileStart(undefined); fetchData(); }} />;
   }
 
   const remaining = {
@@ -747,7 +748,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                 </div>
               </section>
             )}
-            <WeeklyCheckinCard userId={userId} weightKg={weight} goals={userProfile.goals} onApplied={fetchData} />
+            <WeeklyCheckinCard userId={userId} weightKg={weight} goals={userProfile.goals} onApplied={fetchData} targetFat={targetBodyFat} targetMuscle={targetMuscleMass} onSetTarget={() => { setProfileStart("identity"); setShowProfile(true); }} />
             <DashboardLayout key={userId} userId={userId} editing={editingLayout}>
             {dayRoutine?.enabled && <DashboardWidget id="cycling" title="Entraînement & cyclage">
             <section className="bg-card rounded-2xl p-4 shadow-card">
