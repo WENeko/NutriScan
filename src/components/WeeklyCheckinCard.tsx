@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAdaptiveTdee } from "@/components/AdaptiveTdeeCard";
-import { proposeCheckin, targetStatus } from "@/utils/weekly-checkin";
+import { proposeCheckin, targetStatus, detectSportArbitration } from "@/utils/weekly-checkin";
+import { loadTwoWeeksSportBreakdown } from "@/services/sport-calories";
 
 const LABELS: Record<string, string> = { cut: "perte de gras", maintain: "maintien", bulk: "prise de muscle" };
 
@@ -16,15 +17,28 @@ export default function WeeklyCheckinCard({ userId, weightKg, goals, onApplied, 
   const [busy, setBusy] = useState(false);
   const { data: r } = useAdaptiveTdee(userId);
   const [latest, setLatest] = useState<{ fat?: number | null; muscle?: number | null }>({});
+  const [sportData, setSportData] = useState<{ avgS1: number; avgS2: number; avg14: number } | null>(null);
+  const [sportChoice, setSportChoice] = useState<"keep" | "adjust">("keep");
+
   useEffect(() => {
     supabase.from("body_composition").select("body_fat_percent, muscle_mass_kg").eq("user_id", userId).order("recorded_at", { ascending: false }).limit(20)
       .then(({ data }) => setLatest({ fat: data?.find(d => d.body_fat_percent)?.body_fat_percent, muscle: data?.find(d => d.muscle_mass_kg)?.muscle_mass_kg }));
+
+    supabase.from("profiles").select("sport_allowed_sources").eq("user_id", userId).single().then(({ data }) => {
+      const allowed = Array.isArray((data as any)?.sport_allowed_sources) ? (data as any).sport_allowed_sources : [];
+      if (allowed.length) {
+        loadTwoWeeksSportBreakdown(userId, allowed).then(setSportData);
+      }
+    });
   }, [userId]);
+
   if (done || !r || r.status !== "ok" || r.confidence !== "high" || !goals) return null;
   const goalType = goals.goalType ?? "maintain";
   const ts = targetStatus(goalType, { fat: targetFat, muscle: targetMuscle }, latest);
   const reached = ts?.kind === "reached";
-  const p = proposeCheckin(goals, r.tdee, weightKg, reached ? "maintain" : goalType);
+  const sportArb = sportData ? detectSportArbitration(sportData.avgS1, sportData.avgS2) : null;
+  const effectiveTdee = sportArb?.hasGap && sportChoice === "keep" ? r.tdee + (sportArb.avgS2 - sportData!.avg14) : r.tdee;
+  const p = proposeCheckin(goals, effectiveTdee, weightKg, reached ? "maintain" : goalType);
   if (!p && !ts) return null;
   const what = ts?.metric === "fat" ? "masse grasse" : "masse musculaire";
   const close = () => { localStorage.setItem(key, week); setDone(true); };
@@ -50,6 +64,24 @@ export default function WeeklyCheckinCard({ userId, weightKg, goals, onApplied, 
       {ts?.kind === "missing" && <div className="text-sm rounded-lg bg-muted p-2 space-y-2"><p>⚠️ Phase {LABELS[goalType]} sans cible de {what} : la définir permet de savoir quand stabiliser.</p>{onSetTarget && <Button size="sm" variant="outline" onClick={onSetTarget}>Définir ma cible</Button>}</div>}
       {ts?.kind === "progress" && <p className="text-sm">🎯 Encore {ts.remaining} {ts.metric === "fat" ? "%" : "kg"} de {what} avant l'objectif.</p>}
       {reached && <p className="text-sm font-medium text-primary">🎉 Cible de {what} atteinte ! Proposition : passer en maintien.</p>}
+            {sportArb?.hasGap && sportData && (
+        <div className="text-xs rounded-xl bg-muted/70 p-3 space-y-2 border border-border/50">
+          <p className="font-medium text-foreground">
+            🏃 Activité quinzaine : {sportData.avgS1} kcal/j (semaine passée) vs {sportData.avgS2} kcal/j (semaine précédente) ({sportArb.deltaKcal > 0 ? "+" : ""}{sportArb.deltaKcal} kcal/j).
+          </p>
+          <p className="text-muted-foreground">
+            Écart constaté : s'agit-il d'un aléa ponctuel (reprise de votre cadence) ou de votre nouveau rythme habituel ?
+          </p>
+          <div className="flex gap-2 pt-1">
+            <Button size="sm" variant={sportChoice === "keep" ? "default" : "outline"} className="flex-1 text-xs h-8" onClick={() => setSportChoice("keep")}>
+              Aléa ponctuel (cadence habituelle)
+            </Button>
+            <Button size="sm" variant={sportChoice === "adjust" ? "default" : "outline"} className="flex-1 text-xs h-8" onClick={() => setSportChoice("adjust")}>
+              Nouveau rythme (ajuster)
+            </Button>
+          </div>
+        </div>
+      )}
       {p && <><p className="text-sm text-muted-foreground">
         Métabolisme constaté {r.tdee} kcal/j, tendance {r.slopeKgPerWeek > 0 ? "+" : ""}{r.slopeKgPerWeek} kg/sem. Objectif {LABELS[reached ? "maintain" : goalType] ?? goalType} : ajustement de {d > 0 ? "+" : ""}{d} kcal.
       </p>
