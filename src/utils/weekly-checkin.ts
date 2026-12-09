@@ -33,3 +33,24 @@ export function targetStatus(goalType: string, targets: { fat?: number | null; m
   const remaining = metric === "fat" ? cur! - target! : target! - cur!;
   return remaining <= 0 ? { kind: "reached", metric } : { kind: "progress", metric, remaining: Math.round(remaining * 10) / 10 };
 }
+
+export interface SportArbitration {
+  avgS1: number;
+  avgS2: number;
+  deltaKcal: number;
+  hasGap: boolean;
+}
+
+/**
+ * Détecte si un écart significatif d'activité sportive (≥ 50 kcal/j)
+ * a eu lieu entre la semaine passée (S-1) et la semaine précédente (S-2).
+ */
+export function detectSportArbitration(avgS1: number, avgS2: number): SportArbitration {
+  const deltaKcal = Math.round(avgS1 - avgS2);
+  return {
+    avgS1: Math.round(avgS1),
+    avgS2: Math.round(avgS2),
+    deltaKcal,
+    hasGap: Math.abs(deltaKcal) >= 50 && (avgS1 > 0 || avgS2 > 0),
+  };
+}
