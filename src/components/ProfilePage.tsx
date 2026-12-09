@@ -39,6 +39,7 @@ import {
   getHealthConnectPreferences,
 } from "@/services/health-connect";
 import { computeSmoothedDailySport } from "@/services/sport-calories";
+import { BackupSettingsSection } from "@/components/local-db/BackupSettingsSection";
 
 type GoalsMode = "scientific" | "manual" | "ai_coach";
 type SubPage = null | "identity" | "health" | "goals" | "settings" | "admin";
@@ -1329,6 +1330,10 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
 
             <AppPermissionsSettings />
 
+            <BackupSettingsSection />
+
+            <MealCardSettings />
+            
             <MealCardSettings />
           </>
         )}
