@@ -23,7 +23,8 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(LayaVisionPlugin.class);
     registerPlugin(Camera2Plugin.class);
     registerPlugin(com.nutriscan.app.vlm.LocalVlmPlugin.class);
-
+    registerPlugin(SqliteDatabasePlugin.class);
+    
     super.onCreate(savedInstanceState);
   }
 }
