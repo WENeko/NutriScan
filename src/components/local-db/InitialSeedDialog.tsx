@@ -64,7 +64,7 @@ export function InitialSeedDialog({ userId }: { userId: string | null }) {
   const percent = progress ? Math.round((progress.progress / progress.total) * 100) : 0;
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !isRunning && setIsOpen(open)}>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-2 text-primary mb-1">
@@ -112,14 +112,26 @@ export function InitialSeedDialog({ userId }: { userId: string | null }) {
 
         <DialogFooter className="flex flex-col sm:flex-row gap-2">
           {!finalStats ? (
-            <Button
-              onClick={handleStartSeed}
-              disabled={isRunning}
-              className="w-full gap-2"
-            >
-              {isRunning && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isRunning ? "Rapatriement en cours..." : "Démarrer le rapatriement"}
-            </Button>
+            <>
+              <Button
+                onClick={handleStartSeed}
+                disabled={isRunning}
+                className="w-full gap-2"
+              >
+                {isRunning && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isRunning ? "Rapatriement en cours..." : "Démarrer le rapatriement"}
+              </Button>
+              {isRunning && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClose}
+                  className="w-full text-muted-foreground"
+                >
+                  Continuer en arrière-plan
+                </Button>
+              )}
+            </>
           ) : (
             <Button onClick={handleClose} className="w-full">
               Terminer et continuer
