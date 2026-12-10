@@ -9,6 +9,14 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import androidx.activity.result.ActivityResult
+import com.getcapacitor.annotation.ActivityCallback
 
 /**
  * Moteur SQLite natif Android pour NutriScan Local-First.
@@ -269,6 +277,116 @@ class SqliteDatabasePlugin : Plugin() {
             call.resolve(JSObject().put("success", true))
         } catch (e: Exception) {
             call.reject("Échec de la restauration : ${e.message}", e)
+        }
+    }
+        @PluginMethod
+    fun chooseBackupFolder(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+        startActivityForResult(call, intent, "chooseFolderResult")
+    }
+
+    @ActivityCallback
+    fun chooseFolderResult(call: PluginCall, result: ActivityResult) {
+        if (result.resultCode != android.app.Activity.RESULT_OK || result.data == null) {
+            call.reject("Sélection de dossier annulée")
+            return
+        }
+        val uri: Uri? = result.data?.data
+        if (uri == null) {
+            call.reject("URI de dossier invalide")
+            return
+        }
+
+        try {
+            val takeFlags = (result.data?.flags ?: 0) and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
+        } catch (_: Exception) {}
+
+        var folderName = uri.lastPathSegment?.substringAfterLast(":") ?: "Dossier sélectionné"
+        if (folderName.isBlank()) folderName = "Dossier sélectionné"
+
+        val ret = JSObject()
+        ret.put("uri", uri.toString())
+        ret.put("folderName", folderName)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun writeBackupToFolder(call: PluginCall) {
+        val databaseName = call.getString("database") ?: "nutriscan_local.db"
+        val treeUriString = call.getString("treeUri")
+
+        try {
+            val db = getDb(databaseName)
+            db.rawQuery("PRAGMA wal_checkpoint(FULL);", null).use { it.moveToFirst() }
+
+            val dbFile = context.getDatabasePath(databaseName)
+            if (!dbFile.exists()) {
+                call.reject("Base de données introuvable")
+                return
+            }
+
+            if (!treeUriString.isNullOrBlank()) {
+                val treeUri = Uri.parse(treeUriString)
+                val docId = DocumentsContract.getTreeDocumentId(treeUri)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+
+                try {
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+                    context.contentResolver.query(
+                        childrenUri,
+                        arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                        null, null, null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            if (cursor.getString(1) == "nutriscan-backup.sqlite") {
+                                val childDocId = cursor.getString(0)
+                                val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
+                                DocumentsContract.deleteDocument(context.contentResolver, childUri)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+
+                val fileUri = DocumentsContract.createDocument(
+                    context.contentResolver,
+                    docUri,
+                    "application/x-sqlite3",
+                    "nutriscan-backup.sqlite"
+                ) ?: throw Exception("Échec de création du fichier")
+
+                context.contentResolver.openOutputStream(fileUri, "wt")?.use { out ->
+                    dbFile.inputStream().use { it.copyTo(out) }
+                } ?: throw Exception("Échec d'écriture dans le fichier")
+
+                call.resolve(JSObject().put("success", true).put("path", treeUriString))
+            } else {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "nutriscan-backup.sqlite")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/x-sqlite3")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/NutriScan")
+                    }
+                }
+                val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+                    ?: throw Exception("Impossible de créer le fichier dans Documents/NutriScan")
+
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    dbFile.inputStream().use { it.copyTo(out) }
+                } ?: throw Exception("Impossible d'écrire dans Documents/NutriScan")
+
+                call.resolve(JSObject().put("success", true).put("path", "Documents/NutriScan/nutriscan-backup.sqlite"))
+            }
+        } catch (e: Exception) {
+            call.reject("Erreur sauvegarde dossier: ${e.message}", e)
         }
     }
     
