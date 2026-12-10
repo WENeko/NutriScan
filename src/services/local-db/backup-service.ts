@@ -103,3 +103,20 @@ export async function executeScheduledBackup(): Promise<void> {
     if (!stat) throw new Error("Fichier de base de données introuvable.");
   }
 }
+
+import { registerPlugin } from "@capacitor/core";
+
+export async function restoreDatabaseFromBase64(base64Data: string): Promise<BackupResult> {
+  try {
+    if (!Capacitor.isNativePlatform()) {
+      return { success: false, error: "La restauration nécessite l'application mobile." };
+    }
+    await registerPlugin<any>("CapacitorSQLite").restoreDatabase({
+      database: DB_FILENAME,
+      data: base64Data,
+    });
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message ?? "Erreur lors de la restauration." };
+  }
+}
