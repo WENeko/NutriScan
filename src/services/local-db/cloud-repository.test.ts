@@ -7,7 +7,7 @@ function fixture(response: any, enabled = true, mirror = vi.fn().mockResolvedVal
   for (const method of ["select", "insert", "upsert", "update", "delete", "eq", "in", "single", "maybeSingle", "order", "range"]) {
     builder[method] = (...args: any[]) => { calls.push([method, ...args]); return builder; };
   }
-  const source = { from: vi.fn(() => builder), auth: { session: "unchanged" } };
+  const source = { from: vi.fn((_table: string) => builder), auth: { session: "unchanged" } };
   return { repository: createCloudRepository(source, () => enabled, mirror), calls, mirror, source };
 }
 
