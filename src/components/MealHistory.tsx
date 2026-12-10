@@ -30,7 +30,6 @@ import { Textarea } from "@/components/ui/textarea";
 import NumericInput from "./NumericInput";
 import NutritionQuality, { QualityBadge } from "./NutritionQuality";
 import WorkoutContextPicker, { WORKOUT_LABELS } from "./WorkoutContextPicker";
-import { normalizeWorkoutContext, qualityInputFromMeal, calculateMealQuality, type WorkoutContext, type UserPreset } from "@/utils/metabolic-quality";
 import DistanceBadge from "./DistanceBadge";
 import { scaleForDistance } from "@/services/portionScaling";
 import MealMicros from "./MealMicros";
