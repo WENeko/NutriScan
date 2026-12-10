@@ -191,4 +191,29 @@ class SqliteDatabasePlugin : Plugin() {
             call.reject("Erreur close: ${e.message}", e)
         }
     }
+    @PluginMethod
+    fun exportDatabase(call: PluginCall) {
+        val databaseName = call.getString("database") ?: "nutriscan_local.db"
+        try {
+            val db = getDb(databaseName)
+            // 1. Forcer la consolidation des transactions WAL dans le fichier principal
+            db.rawQuery("PRAGMA wal_checkpoint(FULL);", null).use { it.moveToFirst() }
+
+            // 2. Copier vers le cache de l'application pour partage externe
+            val dbFile = context.getDatabasePath(databaseName)
+            val cacheFile = java.io.File(context.cacheDir, "nutriscan-backup.sqlite")
+            dbFile.inputStream().use { input ->
+                cacheFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+
+            val ret = JSObject()
+            ret.put("path", cacheFile.absolutePath)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            call.reject("Erreur export SQLite: ${e.message}", e)
+        }
+    }
+    
 }
