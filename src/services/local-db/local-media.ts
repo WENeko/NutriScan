@@ -110,13 +110,27 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 /** Keep the original bytes inside SQLite so a future .sqlite backup includes photos. */
 export async function captureMealPhoto(mealId: string, source: string): Promise<void> {
-  const existing = await localDb.query<{ source_url: string }>("SELECT source_url FROM local_media WHERE meal_id = ?", [mealId]);
-  if (existing[0]?.source_url === source) return;
-  const response = await fetch(source);
-  if (!response.ok) throw new Error("Impossible de rapatrier une photo de repas.");
-  const blob = await response.blob();
-  if (!blob.size || !blob.type.startsWith("image/")) throw new Error("Photo de repas invalide.");
-  await localDb.run(`INSERT INTO local_media (meal_id, source_url, mime_type, data_base64) VALUES (?, ?, ?, ?)
-    ON CONFLICT(meal_id) DO UPDATE SET source_url = excluded.source_url, mime_type = excluded.mime_type, data_base64 = excluded.data_base64`,
-    [mealId, source, blob.type, await blobToBase64(blob)]);
+  try {
+    const existing = await localDb.query<{ source_url: string }>("SELECT source_url FROM local_media WHERE meal_id = ?", [mealId]);
+    if (existing[0]?.source_url === source) return;
+
+    // Timeout de 4s max par photo pour éviter tout blocage réseau
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+    const response = await fetch(source, { signal: controller.signal }).finally(() => clearTimeout(timeoutId));
+    if (!response.ok) return;
+
+    const blob = await response.blob();
+    if (!blob.size || !blob.type.startsWith("image/")) return;
+
+    await localDb.run(
+      `INSERT INTO local_media (meal_id, source_url, mime_type, data_base64) VALUES (?, ?, ?, ?)
+      ON CONFLICT(meal_id) DO UPDATE SET source_url = excluded.source_url, mime_type = excluded.mime_type, data_base64 = excluded.data_base64`,
+      [mealId, source, blob.type, await blobToBase64(blob)]
+    );
+  } catch {
+    // Une photo indisponible ou expirée ne doit jamais bloquer le fonctionnement de l'application
+  }
 }
+
