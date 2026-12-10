@@ -83,6 +83,28 @@ export async function uploadBackupToEndpoint(
   }
 }
 
+export async function chooseBackupFolder(): Promise<{ uri: string; folderName: string }> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error("La sélection de dossier nécessite l'application mobile.");
+  }
+  return await registerPlugin<any>("CapacitorSQLite").chooseBackupFolder();
+}
+
+export async function writeBackupToFolder(treeUri?: string): Promise<BackupResult> {
+  try {
+    if (!Capacitor.isNativePlatform()) {
+      return { success: false, error: "La sauvegarde nécessite l'application mobile." };
+    }
+    const res = await registerPlugin<any>("CapacitorSQLite").writeBackupToFolder({
+      database: DB_FILENAME,
+      treeUri: treeUri ?? null,
+    });
+    return { success: true, filePath: res.path };
+  } catch (err: any) {
+    return { success: false, error: err?.message ?? "Erreur d'écriture dans le dossier." };
+  }
+}
+
 /**
  * Point d'entrée exécuté par le planificateur opportuniste.
  */
@@ -93,8 +115,10 @@ export async function executeScheduledBackup(): Promise<void> {
   if (settings.destination === "endpoint" && settings.endpointUrl) {
     const res = await uploadBackupToEndpoint(settings);
     if (!res.success) throw new Error(res.error);
+  } else if (settings.destination === "local_folder") {
+    const res = await writeBackupToFolder(settings.backupFolderUri);
+    if (!res.success) throw new Error(res.error);
   } else {
-    // Par défaut, vérifie simplement l'intégrité de la base et consigne l'état
     const stat = await Filesystem.stat({
       path: DB_FILENAME,
       directory: Directory.Data,
