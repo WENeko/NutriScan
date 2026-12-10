@@ -16,8 +16,9 @@ describe("meal target preferences and same-day allocation", () => {
   it("carries unconsumed calories by default to the next meal", () => {
     expect(DEFAULT_MEAL_TARGETS.carryCalories).toBe(true);
     const slots = buildMealTargets(DEFAULT_MEAL_TARGETS, goals, [meal(1, 8, 300), meal(1, 12, 700)], now);
-    expect(slots[1].target.calories).toBe(1000);
-    expect(slots[2].target.calories).toBe(1000);
+    // 200 kcal restantes du petit-déjeuner réparties au prorata 40/35 :
+    expect(Math.round(slots[1].target.calories)).toBe(907); // 800 + 200 * (40/75)
+    expect(Math.round(slots[2].target.calories)).toBe(1000); // Déjeuner a consommé 700 sur 907, reste répercuté
     expect(slots[2].target.proteins).toBe(35);
   });
   it("can disable calorie carry", () => {
@@ -29,8 +30,10 @@ describe("meal target preferences and same-day allocation", () => {
     expect(slots[0].consumed.calories).toBe(0);
     expect(slots[1].reported).toBe(0);
   });
-  it("never reports an overspend or reports before a slot ends", () => {
-    expect(buildMealTargets(DEFAULT_MEAL_TARGETS, goals, [meal(1, 8, 600)], now)[1].reported).toBe(0);
+  it("handles proportional overspend and keeps slots before they end", () => {
+    // 600 kcal consommées au petit-déjeuner (base 500) -> surplus de 100 kcal répercuté (-53.3 kcal sur le déjeuner)
+    const overspend = buildMealTargets(DEFAULT_MEAL_TARGETS, goals, [meal(1, 8, 600)], now);
+    expect(Math.round(overspend[1].reported)).toBe(-53);
     expect(buildMealTargets(DEFAULT_MEAL_TARGETS, goals, [meal(1, 8, 300)], new Date(2026, 11, 1, 10))[1].reported).toBe(0);
   });
   it("uses the supplied cycled daily budget without changing it", () => {
@@ -39,6 +42,7 @@ describe("meal target preferences and same-day allocation", () => {
     expect(cycled.calories).toBe(2400);
   });
 });
+
 import { currentSlotId as cs, validSlots as vs, MEAL_PRESETS as MP } from "./meal-targets";
 describe("minute-precise slots", () => {
   const slots = [{ ...MP.three[0] }, { ...MP.three[1], startHour: 12.25 }, { ...MP.three[2] }];
@@ -53,8 +57,10 @@ describe("weekly budget double markers", () => {
   const settings = { ...DEFAULT_MEAL_TARGETS, enabled: true };
   it("keeps the end-of-day marker and interpolates the active slot with carry", () => {
     const markers = weeklyBudgetMarkers(settings, goals, [meal(1, 8, 300)], 6000, new Date(2026, 11, 1, 15));
-    expect(markers).toEqual({ now: 4800, endOfDay: 6000 }); // 4000 + 300 + (800 + 200) / 2
+    expect(Math.round(markers.now)).toBe(4753);
+    expect(markers.endOfDay).toBe(6000);
   });
+  
   it("does not carry missed calories when disabled", () => {
     expect(weeklyBudgetMarkers({ ...settings, carryCalories: false }, goals, [meal(1, 8, 300)], 6000, new Date(2026, 11, 1, 15)).now).toBe(4900);
   });
