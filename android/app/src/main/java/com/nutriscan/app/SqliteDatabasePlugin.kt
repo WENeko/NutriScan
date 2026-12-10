@@ -70,7 +70,7 @@ class SqliteDatabasePlugin : Plugin() {
     @PluginMethod
     fun batch(call: PluginCall) {
         val databaseName = call.getString("database") ?: "nutriscan_local.db"
-        val statements = call.getArray("statements", JSArray())
+        val statements = call.getArray("statements") ?: JSArray()
         try {
             val db = getDb(databaseName)
             db.beginTransaction()
@@ -101,7 +101,7 @@ class SqliteDatabasePlugin : Plugin() {
             call.reject("Statement requis")
             return
         }
-        val values = call.getArray("values", JSArray())
+        val values = call.getArray("values") ?: JSArray()
         val args = Array(values.length()) { i ->
             if (values.isNull(i)) null else values.get(i).toString()
         }
@@ -144,7 +144,7 @@ class SqliteDatabasePlugin : Plugin() {
             call.reject("Statement requis")
             return
         }
-        val values = call.getArray("values", JSArray())
+        val values = call.getArray("values") ?: JSArray()
 
         try {
             val db = getDb(databaseName)
