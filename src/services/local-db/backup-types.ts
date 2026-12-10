@@ -8,6 +8,8 @@ export interface BackupSettings {
   destination: BackupDestination;
   endpointUrl?: string;
   endpointToken?: string;
+  backupFolderUri?: string;
+  backupFolderName?: string;
   lastBackupTimestamp?: number;
   lastBackupStatus?: "success" | "error";
   lastErrorMessage?: string;
@@ -16,7 +18,8 @@ export interface BackupSettings {
 export const DEFAULT_BACKUP_SETTINGS: BackupSettings = {
   enabled: true,
   interval: "24h",
-  destination: "share",
+  destination: "local_folder",
+  backupFolderName: "Documents/NutriScan",
 };
 
 export const INTERVAL_HOURS: Record<BackupInterval, number> = {
