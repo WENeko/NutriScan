@@ -62,8 +62,12 @@ export async function writeMirrorRows(table: string, operation: "save" | "delete
   }
   await localDb.batch(statements);
   if (table === "meals" && operation === "save") {
-    for (const row of rows) if (row.image_url) await captureMealPhoto(row.id, row.image_url);
+    // Téléchargement non bloquant en tâche de fond pour ne pas geler le seed ni l'UI
+    for (const row of rows) {
+      if (row.image_url) void captureMealPhoto(row.id, row.image_url);
+    }
   }
+
 }
 
 export function mirrorRows(table: string, operation: "save" | "delete", rows: Record<string, any>[]): Promise<void> {
