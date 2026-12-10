@@ -20,31 +20,27 @@ export interface BackupResult {
  */
 export async function exportDatabaseWithShare(): Promise<BackupResult> {
   try {
-    const nowStr = new Date().toISOString().replace(/[:.]/g, "-");
-    const exportName = `nutriscan-backup-${nowStr}.sqlite`;
-
     if (!Capacitor.isNativePlatform()) {
       return { success: false, error: "L'export natif nécessite l'application mobile." };
     }
 
-    // Copie temporaire dans le cache pour partage
-    const dbUri = await Filesystem.getUri({
-      path: DB_FILENAME,
-      directory: Directory.Data,
+    const nativeResult = await (registerPlugin<any>("CapacitorSQLite")).exportDatabase({
+      database: DB_FILENAME,
     });
 
     await Share.share({
       title: "Sauvegarde NutriScan",
       text: `Sauvegarde complète de votre base NutriScan du ${new Date().toLocaleDateString("fr-FR")}`,
-      url: dbUri.uri,
+      url: `file://${nativeResult.path}`,
       dialogTitle: "Exporter la sauvegarde SQLite",
     });
 
-    return { success: true, filePath: dbUri.uri };
+    return { success: true, filePath: nativeResult.path };
   } catch (err: any) {
     return { success: false, error: err?.message ?? "Erreur lors du partage de la sauvegarde." };
   }
 }
+
 
 /**
  * Téléversement optionnel du fichier SQLite vers un serveur personnel auto-hébergé.
