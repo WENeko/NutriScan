@@ -42,6 +42,19 @@ import { MACRO_COLORS } from "@/lib/macro-colors";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import { resyncMealToHealthConnect, deleteMealFromHealthConnect, writeMealToHealthConnect } from "@/services/nutritionWriter";
 import { buildMealTargets, currentSlotId, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
+import {
+  normalizeWorkoutContext,
+  qualityInputFromMeal,
+  calculateMealQuality,
+  detectWorkoutContext,
+  normalizeSportPreset,
+  normalizeWorkoutWindows,
+  type WorkoutContext,
+  type UserPreset,
+} from "@/utils/metabolic-quality";
+
+//import de lecture des séances :
+import { readSessionsInRange } from "@/services/training-days";
 
 
 
@@ -329,6 +342,36 @@ const [searchQuery, setSearchQuery] = useState("");
       const originalMeal = meals.find((m) => m.id === mealId);
       if (!originalMeal) return;
       const duplicatedAt = new Date().toISOString();
+
+      // 1. Détection automatique de la fenêtre d'entraînement (anabolique)
+      let detectedContext: WorkoutContext = "none";
+      try {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("sport_preset,workout_windows,sport_allowed_sources")
+          .eq("user_id", userId)
+          .single();
+
+        if (profile?.sport_allowed_sources?.length) {
+          const windows = normalizeWorkoutWindows(
+            profile.workout_windows,
+            normalizeSportPreset(profile.sport_preset)
+          );
+          const time = new Date(duplicatedAt).getTime();
+          const sessions = await readSessionsInRange(
+            new Date(time - (24 * 60 + windows.postMin) * 60_000),
+            new Date(time + windows.preMin * 60_000)
+          );
+          const allowedSessions = sessions.filter((s) =>
+            profile.sport_allowed_sources?.includes(s.source_package)
+          );
+          detectedContext = detectWorkoutContext(duplicatedAt, allowedSessions, windows);
+        }
+      } catch {
+        detectedContext = "none";
+      }
+
+      // 2. Insertion du repas avec le contexte détecté
       const { data: newMeal, error: mealErr } = await supabase
         .from("meals")
         .insert({
@@ -340,6 +383,8 @@ const [searchQuery, setSearchQuery] = useState("");
           total_carbs: originalMeal.total_carbs,
           total_fats: originalMeal.total_fats,
           timestamp: duplicatedAt,
+          peri_workout: detectedContext,
+          workout_context_locked: false,
           is_confirmed: true,
           is_favorite: originalMeal.is_favorite || false,
           parent_meal_id: (originalMeal as any).parent_meal_id ?? mealId,
@@ -349,6 +394,7 @@ const [searchQuery, setSearchQuery] = useState("");
         })
         .select().single();
       if (mealErr) throw mealErr;
+
       if (items && items.length > 0) {
         const { error: duplicatedItemsError } = await supabase.from("meal_items").insert(
           items.map((item: any) => ({
@@ -368,6 +414,7 @@ const [searchQuery, setSearchQuery] = useState("");
         );
         if (duplicatedItemsError) throw duplicatedItemsError;
       }
+
       const healthConnectWritten = await writeMealToHealthConnect(
         newMeal.id,
         {
@@ -381,22 +428,29 @@ const [searchQuery, setSearchQuery] = useState("");
         (items || []).map((item: any) => hydrateMealItem(item)) as any,
         "duplicate",
       );
+
+      // Notification visuelle incluant le créneau détecté
+      const contextSuffix = detectedContext !== "none" ? ` · ${WORKOUT_LABELS[detectedContext]}` : "";
       toast({
         title: healthConnectWritten
-          ? "Repas dupliqué et synchronisé"
-          : "Repas dupliqué",
+          ? `Repas dupliqué et synchronisé${contextSuffix}`
+          : `Repas dupliqué${contextSuffix}`,
         description: healthConnectWritten
           ? undefined
           : "La synchronisation avec Santé Connect n’a pas abouti. Consultez les autorisations de l’application.",
         variant: healthConnectWritten ? "default" : "destructive",
       });
 
-      onRefresh();
+      if (detectedContext !== "none") {
+        window.dispatchEvent(new Event("nutriscan:quality-profile"));
+      }
 
+      onRefresh();
     } catch (error: any) {
       toast({ title: "Erreur", description: error.message, variant: "destructive" });
     }
   };
+
 
   const startEdit = async (mealId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
