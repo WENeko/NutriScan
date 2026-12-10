@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { readSessionsInRange } from "@/services/training-days";
 import { normalizeSportPreset, normalizeWorkoutWindows } from "@/utils/metabolic-quality";
 import { classifySavedMeals, WORKOUT_COUNTDOWN_SECONDS } from "@/utils/workout-classification";

@@ -3,14 +3,13 @@
  * Miroir exact des structures relationnelles pour garantir l'étanchéité hors-ligne.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 export const SQL_INIT_STATEMENTS = `
 -- Configuration SQLite
-PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
+-- Native open configures WAL and foreign keys outside transactions.
 
 -- 1. Profil utilisateur local unique
 CREATE TABLE IF NOT EXISTS local_profile (
@@ -202,4 +201,24 @@ CREATE INDEX IF NOT EXISTS idx_meals_timestamp ON local_meals(timestamp);
 CREATE INDEX IF NOT EXISTS idx_meal_items_meal_id ON local_meal_items(meal_id);
 CREATE INDEX IF NOT EXISTS idx_body_comp_date ON local_body_composition(recorded_at);
 CREATE INDEX IF NOT EXISTS idx_goals_history_date ON local_goals_history(recorded_at);
+`;
+
+// Version 2 preserves all cloud columns (including IQM/source metadata) without lossy remapping.
+export const SQL_MIRROR_STATEMENTS = `
+CREATE TABLE IF NOT EXISTS local_cloud_rows (
+  source_table TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  user_id TEXT,
+  parent_id TEXT,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (source_table, record_key)
+);
+CREATE INDEX IF NOT EXISTS idx_cloud_rows_owner ON local_cloud_rows(source_table, user_id);
+CREATE INDEX IF NOT EXISTS idx_cloud_rows_parent ON local_cloud_rows(source_table, parent_id);
+CREATE TABLE IF NOT EXISTS local_media (
+  meal_id TEXT PRIMARY KEY,
+  source_url TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  data_base64 TEXT NOT NULL
+);
 `;

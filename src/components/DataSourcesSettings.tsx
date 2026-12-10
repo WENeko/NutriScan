@@ -17,7 +17,7 @@ import {
 import { listDetectedSources } from "@/services/sport-calories";
 import { importSportHistory } from "@/services/sport-history";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 
 // Import direct pour le debug si nécessaire
 const getHealthPlugin = async () => {

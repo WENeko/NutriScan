@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Preferences } from "@capacitor/preferences";
+import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { MIRROR_REPAIR_KEY } from "@/services/local-db/shadow-write";
 import {
   Dialog,
   DialogContent,
@@ -13,34 +16,46 @@ import { Progress } from "@/components/ui/progress";
 import { runInitialSeed, SeedProgress } from "@/services/local-db/seed-service";
 import { Database, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
-const SEED_COMPLETED_KEY = "nutriscan_local_seed_completed";
+const SEED_COMPLETED_KEY = "nutriscan_local_seed_v2";
 
-export function InitialSeedDialog() {
+export function InitialSeedDialog({ userId }: { userId: string | null }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState<SeedProgress | null>(null);
   const [finalStats, setFinalStats] = useState<Record<string, number> | null>(null);
 
-  useEffect(() => {
-    async function checkStatus() {
-      const { value } = await Preferences.get({ key: SEED_COMPLETED_KEY });
-      if (value !== "true") {
-        setIsOpen(true);
-      }
-    }
-    void checkStatus();
-  }, []);
-
   const handleStartSeed = async () => {
+    if (!userId || Capacitor.getPlatform() !== "android") return;
+    setIsOpen(true);
     setIsRunning(true);
-    const result = await runInitialSeed((p) => setProgress(p));
+    setFinalStats(null);
+    const result = await runInitialSeed(setProgress);
     setIsRunning(false);
-
     if (result.success) {
       setFinalStats(result.stats);
-      await Preferences.set({ key: SEED_COMPLETED_KEY, value: "true" });
+      await Preferences.set({ key: `${SEED_COMPLETED_KEY}:${userId}`, value: "true" });
+    } else {
+      setProgress((previous) => previous?.error ? previous : {
+        phase: "Transfert interrompu", progress: 0, total: 1, isComplete: false,
+        error: "Le transfert est incomplet. Vos données cloud sont conservées ; vous pouvez réessayer.",
+      });
     }
   };
+
+  useEffect(() => {
+    if (!userId || Capacitor.getPlatform() !== "android") return;
+    let active = true;
+    const checkStatus = async () => {
+      const [{ value }, repair] = await Promise.all([
+        Preferences.get({ key: `${SEED_COMPLETED_KEY}:${userId}` }),
+        Preferences.get({ key: MIRROR_REPAIR_KEY }),
+      ]);
+      if (active && (value !== "true" || repair.value === "true")) void handleStartSeed();
+    };
+    void checkStatus();
+    const listener = App.addListener("appStateChange", ({ isActive }) => { if (isActive) void checkStatus(); });
+    return () => { active = false; void listener.then((handle) => handle.remove()); };
+  }, [userId]);
 
   const handleClose = () => {
     setIsOpen(false);
@@ -57,7 +72,7 @@ export function InitialSeedDialog() {
             <DialogTitle>Passage au stockage local</DialogTitle>
           </div>
           <DialogDescription>
-            NutriScan évolue vers un stockage 100 % sur votre appareil (SQLite). Vos repas, pesées et photos vont être rapatriés pour un fonctionnement instantané et hors-ligne.
+            NutriScan évolue vers un stockage 100 % sur votre appareil (SQLite). Vos données et photos sont copiées sur cet appareil. Pendant cette étape, l’application continue de lire vos données cloud.
           </DialogDescription>
         </DialogHeader>
 

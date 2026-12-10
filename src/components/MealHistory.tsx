@@ -22,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -43,7 +43,6 @@ import { analyzeMeal } from "@/services/mealAnalysisService";
 import { resyncMealToHealthConnect, deleteMealFromHealthConnect, writeMealToHealthConnect } from "@/services/nutritionWriter";
 import { buildMealTargets, currentSlotId, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
 
-import { shadowDeleteMeal } from "@/services/local-db/shadow-write";
 
 
 interface MealItem {
@@ -303,8 +302,6 @@ const [searchQuery, setSearchQuery] = useState("");
       if (error) throw error;
       // Retire aussi le NutritionRecord côté Santé Connect (non bloquant)
       void deleteMealFromHealthConnect(mealId, ts).catch(() => {});
-      // Supprime également de SQLite local (non bloquant)
-      void shadowDeleteMeal(mealId);
       toast({ title: "Repas supprimé" });
       onRefresh();
     } catch (error: any) {

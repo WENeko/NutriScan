@@ -3,7 +3,7 @@
  * Stocke dans profiles.custom_nutrients (JSONB) — typage : CustomNutrientDef[].
  */
 import React, { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

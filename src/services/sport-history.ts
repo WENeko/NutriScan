@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { format, subMonths, startOfDay } from "date-fns";
 import { runHealthImport } from "./foregroundHealthSync";
 import type { SportSample } from "./sport-calories";

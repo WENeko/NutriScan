@@ -11,7 +11,7 @@
  * - Les recettes générées peuvent être exportées vers l'éditeur de recette.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "@/hooks/use-toast";
 import { Leaf, Send, ChefHat, BarChart3, Loader2, Trash2, Camera, X, Cpu, FileEdit } from "lucide-react";
 import { executeAIFeatureWithFallback, type FeatureKey } from "@/lib/aiRouting";

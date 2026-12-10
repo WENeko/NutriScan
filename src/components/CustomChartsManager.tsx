@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { X, Plus, Trash2, Pencil, RefreshCw, GripVertical } from "lucide-react";
 import type { ResolvedMicroGoal } from "@/utils/nutrition-logic";
 import {

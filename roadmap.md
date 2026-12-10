@@ -127,3 +127,10 @@
 - [x] Reprise automatique de la file hors-ligne sans écraser un repas en cours ; 10 tests, parcours mobile connecté avec analyse simulée et sauvegarde réelle vérifiés
 - [x] Raccourcis applicatifs Android (photo, code-barres, +250 ml), sans dépendance supplémentaire
 - [ ] Vérifier les raccourcis par appui long, caméra/scanner et ajout d’eau sur appareil Android — nouvel APK manuel et appareil nécessaires
+
+## Migration SQLite — phase 1 actuelle
+- [ ] Couvrir toutes les créations/modifications/suppressions utilisateur par un adaptateur commun, conserver les lectures cloud
+- [ ] Rapatrier les lignes complètes et images avec pagination, migration versionnée et erreurs explicites
+- [ ] Tests des écritures, suppression, échec cloud/local, concurrence et compilation
+- [ ] Valider moteur SQLite et double écriture sur Android — appareil et nouvel APK nécessaires
+- [ ] Valider export/restauration SQLite avec images et destination externe avant phase 2

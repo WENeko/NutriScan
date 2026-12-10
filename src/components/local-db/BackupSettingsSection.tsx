@@ -8,12 +8,11 @@ import {
   executeScheduledBackup,
 } from "@/services/local-db/backup-service";
 import {
-  loadBackupSettings,
-  saveBackupSettings,
   BackupSettings,
   BackupInterval,
   DEFAULT_BACKUP_SETTINGS,
 } from "@/services/local-db/backup-types";
+import { loadBackupSettings, saveBackupSettings } from "@/services/local-db/backup-scheduler";
 import { Share2, HardDrive, Clock, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
 
 export function BackupSettingsSection() {

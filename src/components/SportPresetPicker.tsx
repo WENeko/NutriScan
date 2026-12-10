@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { normalizeSportPreset, normalizeWorkoutWindows, WORKOUT_WINDOW_DEFAULTS, type WorkoutWindows, type UserPreset } from "@/utils/metabolic-quality";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";

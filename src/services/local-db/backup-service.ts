@@ -1,9 +1,11 @@
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { Capacitor } from "@capacitor/core";
-import { BackupSettings, loadBackupSettings } from "./backup-types";
+import { BackupSettings } from "./backup-types";
+import { loadBackupSettings } from "./backup-scheduler";
 
-export const DB_FILENAME = "nutriscan_local.db";
+import { DB_FILENAME } from "./sqlite-client";
+export { DB_FILENAME } from "./sqlite-client";
 
 export interface BackupResult {
   success: boolean;

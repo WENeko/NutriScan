@@ -1,5 +1,6 @@
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Capacitor } from "@capacitor/core";
+import { localDb } from "./sqlite-client";
 
 const PHOTOS_DIR = "meal_photos";
 
@@ -105,4 +106,17 @@ function blobToBase64(blob: Blob): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
+}
+
+/** Keep the original bytes inside SQLite so a future .sqlite backup includes photos. */
+export async function captureMealPhoto(mealId: string, source: string): Promise<void> {
+  const existing = await localDb.query<{ source_url: string }>("SELECT source_url FROM local_media WHERE meal_id = ?", [mealId]);
+  if (existing[0]?.source_url === source) return;
+  const response = await fetch(source);
+  if (!response.ok) throw new Error("Impossible de rapatrier une photo de repas.");
+  const blob = await response.blob();
+  if (!blob.size || !blob.type.startsWith("image/")) throw new Error("Photo de repas invalide.");
+  await localDb.run(`INSERT INTO local_media (meal_id, source_url, mime_type, data_base64) VALUES (?, ?, ?, ?)
+    ON CONFLICT(meal_id) DO UPDATE SET source_url = excluded.source_url, mime_type = excluded.mime_type, data_base64 = excluded.data_base64`,
+    [mealId, source, blob.type, await blobToBase64(blob)]);
 }

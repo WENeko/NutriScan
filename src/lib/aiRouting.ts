@@ -14,7 +14,7 @@
  * Tout est enregistré uniquement sur la base Supabase principale (aucune base perso).
  */
 import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "@/hooks/use-toast";
 import { appLogger } from "@/services/appLogger";
 import { analyzeMealWithGemini } from "@/services/geminiAiService";

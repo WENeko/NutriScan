@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -40,7 +40,6 @@ import {
 } from "@/services/health-connect";
 import { computeSmoothedDailySport } from "@/services/sport-calories";
 import { BackupSettingsSection } from "@/components/local-db/BackupSettingsSection";
-import { shadowSaveBodyComposition, shadowSaveGoalsHistory } from "@/services/local-db/shadow-write";
 
 type GoalsMode = "scientific" | "manual" | "ai_coach";
 type SubPage = null | "identity" | "health" | "goals" | "settings" | "admin";
@@ -448,13 +447,6 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
         muscle_mass_kg: muscleMass === "" ? null : (muscleMass as number),
         source: "manual",
       }, { onConflict: "user_id,recorded_at" });
-      // Double écriture SQLite locale pour la pesée
-      void shadowSaveBodyComposition({
-        recorded_at: today,
-        weight_kg: parsedWeight,
-        body_fat_percent: parsedFat,
-        muscle_mass_kg: parsedMuscle,
-      });
       if (error) throw error;
 
       await supabase
@@ -506,15 +498,6 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
         .from("goals_history")
         .upsert(goalsSnap, { onConflict: "user_id,recorded_at" });
       }
-      // Double écriture SQLite locale pour les cibles
-      void shadowSaveGoalsHistory({
-        recorded_at: today,
-        calories: targets.calories,
-        proteins: targets.proteins,
-        carbs: targets.carbs,
-        fats: targets.fats,
-        goals_mode: goalsMode,
-      });
       
       toast({ title: "Profil sauvegardé !" });
       if (subPage === "settings") window.dispatchEvent(new Event("nutriscan:reminders-changed"));

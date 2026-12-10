@@ -8,7 +8,7 @@
  * La liste des modèles est remontée DYNAMIQUEMENT depuis le fournisseur, pour ne
  * jamais figer un nom de modèle dans le code.
  */
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
 import type { ApiType } from "@/lib/aiAccess";
 

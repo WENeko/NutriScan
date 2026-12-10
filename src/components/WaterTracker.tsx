@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Droplets, Plus } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { startOfDay } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";

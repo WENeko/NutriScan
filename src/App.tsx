@@ -64,7 +64,7 @@ function AuthGuard() {
   return (
     <>
       <WeighinNotificationSync userId={userId} />
-      <InitialSeedDialog />
+      <InitialSeedDialog key={userId ?? "signed-out"} userId={userId} />
       {userId ? <Dashboard userId={userId} /> : <AuthPage />}
     </>
   );

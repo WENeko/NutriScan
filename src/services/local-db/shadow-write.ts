@@ -1,170 +1,71 @@
-import { localDb } from "./sqlite-client";
-import { LOCAL_USER_ID } from "./schema";
+import { Preferences } from "@capacitor/preferences";
+import { localDb, type SqlStatement } from "./sqlite-client";
+import { captureMealPhoto } from "./local-media";
 
-/**
- * Module de double écriture silencieuse (Shadow-Write).
- * Chaque fonction s'exécute en tâche de fond sans jamais bloquer
- * ni faire échouer le flux principal de l'application.
- */
+// Exact cloud records are canonical for phase 2; legacy v1 tables remain untouched.
+export const MIRRORED_TABLES = new Set([
+  "profiles", "meals", "meal_items", "body_composition", "goals_history",
+  "training_day_overrides", "sport_activity_samples", "custom_foods", "recipe_ingredients",
+  "water_logs", "sleep_logs", "coach_messages", "user_api_keys", "user_provider_keys",
+]);
+export const MIRROR_REPAIR_KEY = "nutriscan_local_mirror_needs_repair";
+let pending: Promise<unknown> = Promise.resolve();
+export function withMirrorLock<T>(work: () => Promise<T>): Promise<T> {
+  const result = pending.then(work);
+  pending = result.catch(() => {});
+  return result;
+}
+export async function markMirrorFailure(): Promise<void> {
+  // No record/credential content is ever logged. Cloud remains the recovery source.
+  try { await Preferences.set({ key: MIRROR_REPAIR_KEY, value: "true" }); } catch { /* cloud success must stay success */ }
+}
 
-export async function shadowSaveMeal(meal: any, items?: any[]): Promise<void> {
-  try {
-    const mealId = meal.id || crypto.randomUUID();
-    await localDb.run(
-      `INSERT OR REPLACE INTO local_meals (
-        id, user_id, timestamp, meal_name, image_url,
-        total_calories, total_proteins, total_carbs, total_fats,
-        peri_workout, workout_context_locked, is_confirmed, is_favorite,
-        source, model_used, confidence_score, capture_distance_m,
-        parent_meal_id, raw_ai_analysis, raw_text_input, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-      [
-        mealId,
-        LOCAL_USER_ID,
-        meal.timestamp || new Date().toISOString(),
-        meal.meal_name || null,
-        meal.image_url || null,
-        Number(meal.total_calories || 0),
-        Number(meal.total_proteins || 0),
-        Number(meal.total_carbs || 0),
-        Number(meal.total_fats || 0),
-        meal.peri_workout || "none",
-        meal.workout_context_locked ? 1 : 0,
-        meal.is_confirmed !== false ? 1 : 0,
-        meal.is_favorite ? 1 : 0,
-        meal.source || "manual",
-        meal.model_used || null,
-        meal.confidence_score ?? null,
-        meal.capture_distance_m ?? null,
-        meal.parent_meal_id || null,
-        typeof meal.raw_ai_analysis === "object" ? JSON.stringify(meal.raw_ai_analysis) : meal.raw_ai_analysis || null,
-        meal.raw_text_input || null,
-      ]
-    );
+export function recordKey(table: string, row: Record<string, any>): string {
+  const composite: Record<string, string[]> = {
+    profiles: ["user_id"], user_api_keys: ["user_id"], body_composition: ["user_id", "recorded_at"],
+    goals_history: ["user_id", "recorded_at"], training_day_overrides: ["user_id", "local_date"],
+    sport_activity_samples: ["user_id", "source_package", "start_time", "end_time"],
+    user_provider_keys: ["user_id", "provider_id"],
+  };
+  const keys = composite[table] ?? ["id"];
+  if (keys.some((key) => row[key] === undefined || row[key] === null)) throw new Error("Identité locale manquante");
+  return JSON.stringify(keys.map((key) => row[key]));
+}
 
-    if (items && items.length > 0) {
-      await localDb.run("DELETE FROM local_meal_items WHERE meal_id = ?", [mealId]);
-      for (const item of items) {
-        const itemId = item.id || crypto.randomUUID();
-        await localDb.run(
-          `INSERT OR REPLACE INTO local_meal_items (
-            id, meal_id, food_name, grams, calories, proteins, carbs, fats, fiber,
-            micronutrients, source, confidence, iqm_score, iqm_coverage
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            itemId,
-            mealId,
-            item.food_name || "Aliment",
-            Number(item.grams || 0),
-            Number(item.calories || 0),
-            Number(item.proteins || 0),
-            Number(item.carbs || 0),
-            Number(item.fats || 0),
-            Number(item.fiber || 0),
-            typeof item.micronutrients === "object" ? JSON.stringify(item.micronutrients) : item.micronutrients || "{}",
-            item.source || "manual",
-            item.confidence ?? null,
-            item.iqm_score ?? null,
-            item.iqm_coverage ?? null,
-          ]
-        );
-      }
+export async function writeMirrorRows(table: string, operation: "save" | "delete", rows: Record<string, any>[], ownerId?: string): Promise<void> {
+  if (!MIRRORED_TABLES.has(table) || rows.length === 0) return;
+  const statements: SqlStatement[] = [];
+  for (const row of rows) {
+    const key = recordKey(table, row);
+    let owner = row.user_id ?? ownerId ?? null;
+    if (!owner && operation === "save" && (row.meal_id || row.custom_food_id)) {
+      const parent = await localDb.query<{ user_id: string }>(
+        "SELECT user_id FROM local_cloud_rows WHERE source_table = ? AND record_key = ?",
+        [row.meal_id ? "meals" : "custom_foods", JSON.stringify([row.meal_id ?? row.custom_food_id])]);
+      owner = parent[0]?.user_id ?? null;
     }
-  } catch (err) {
-    console.warn("[shadow-write] Échec shadowSaveMeal (non-bloquant):", err);
+    if (operation === "delete") {
+      statements.push({ sql: "DELETE FROM local_cloud_rows WHERE source_table = ? AND record_key = ?", values: [table, key] });
+      if (table === "meals") {
+        statements.push({ sql: "DELETE FROM local_cloud_rows WHERE source_table = 'meal_items' AND parent_id = ?", values: [row.id] });
+        statements.push({ sql: "DELETE FROM local_media WHERE meal_id = ?", values: [row.id] });
+      }
+      if (table === "custom_foods") statements.push({ sql: "DELETE FROM local_cloud_rows WHERE source_table = 'recipe_ingredients' AND parent_id = ?", values: [row.id] });
+    } else {
+      statements.push({
+        sql: `INSERT INTO local_cloud_rows (source_table, record_key, user_id, parent_id, data_json)
+          VALUES (?, ?, ?, ?, ?) ON CONFLICT(source_table, record_key) DO UPDATE SET
+          user_id = excluded.user_id, parent_id = excluded.parent_id, data_json = excluded.data_json`,
+        values: [table, key, owner, row.meal_id ?? row.custom_food_id ?? null, JSON.stringify(row)],
+      });
+    }
+  }
+  await localDb.batch(statements);
+  if (table === "meals" && operation === "save") {
+    for (const row of rows) if (row.image_url) await captureMealPhoto(row.id, row.image_url);
   }
 }
 
-export async function shadowDeleteMeal(mealId: string): Promise<void> {
-  try {
-    await localDb.run("DELETE FROM local_meal_items WHERE meal_id = ?", [mealId]);
-    await localDb.run("DELETE FROM local_meals WHERE id = ?", [mealId]);
-  } catch (err) {
-    console.warn("[shadow-write] Échec shadowDeleteMeal (non-bloquant):", err);
-  }
-}
-
-export async function shadowSaveBodyComposition(entry: {
-  id?: string;
-  recorded_at: string;
-  weight_kg?: number | null;
-  body_fat_percent?: number | null;
-  muscle_mass_kg?: number | null;
-  lean_mass_kg?: number | null;
-  bone_mass_kg?: number | null;
-  active_calories_kcal?: number | null;
-  source?: string;
-}): Promise<void> {
-  try {
-    const id = entry.id || `${LOCAL_USER_ID}_${entry.recorded_at}`;
-    await localDb.run(
-      `INSERT OR REPLACE INTO local_body_composition (
-        id, user_id, recorded_at, weight_kg, body_fat_percent, muscle_mass_kg,
-        lean_mass_kg, bone_mass_kg, active_calories_kcal, source
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        LOCAL_USER_ID,
-        entry.recorded_at,
-        entry.weight_kg ?? null,
-        entry.body_fat_percent ?? null,
-        entry.muscle_mass_kg ?? null,
-        entry.lean_mass_kg ?? null,
-        entry.bone_mass_kg ?? null,
-        entry.active_calories_kcal ?? null,
-        entry.source || "manual",
-      ]
-    );
-  } catch (err) {
-    console.warn("[shadow-write] Échec shadowSaveBodyComposition (non-bloquant):", err);
-  }
-}
-
-export async function shadowSaveGoalsHistory(entry: {
-  id?: string;
-  recorded_at: string;
-  calories: number;
-  proteins: number;
-  carbs: number;
-  fats: number;
-  goals_mode?: string;
-  source?: string;
-}): Promise<void> {
-  try {
-    const id = entry.id || `${LOCAL_USER_ID}_${entry.recorded_at}`;
-    await localDb.run(
-      `INSERT OR REPLACE INTO local_goals_history (
-        id, user_id, recorded_at, calories, proteins, carbs, fats, goals_mode, source
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        LOCAL_USER_ID,
-        entry.recorded_at,
-        entry.calories,
-        entry.proteins,
-        entry.carbs,
-        entry.fats,
-        entry.goals_mode || "scientific",
-        entry.source || "manual",
-      ]
-    );
-  } catch (err) {
-    console.warn("[shadow-write] Échec shadowSaveGoalsHistory (non-bloquant):", err);
-  }
-}
-
-export async function shadowSaveWaterLog(entry: {
-  id?: string;
-  date: string;
-  amount_ml: number;
-}): Promise<void> {
-  try {
-    const id = entry.id || crypto.randomUUID();
-    await localDb.run(
-      `INSERT INTO local_water_logs (id, user_id, date, amount_ml) VALUES (?, ?, ?, ?)`,
-      [id, LOCAL_USER_ID, entry.date, entry.amount_ml]
-    );
-  } catch (err) {
-    console.warn("[shadow-write] Échec shadowSaveWaterLog (non-bloquant):", err);
-  }
+export function mirrorRows(table: string, operation: "save" | "delete", rows: Record<string, any>[]): Promise<void> {
+  return withMirrorLock(() => writeMirrorRows(table, operation, rows));
 }

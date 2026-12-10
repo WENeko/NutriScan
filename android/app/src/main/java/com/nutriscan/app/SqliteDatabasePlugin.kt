@@ -23,7 +23,10 @@ class SqliteDatabasePlugin : Plugin() {
         return databases.getOrPut(name) {
             val dbFile = context.getDatabasePath(name)
             dbFile.parentFile?.mkdirs()
-            SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).apply {
+                setForeignKeyConstraintsEnabled(true)
+                enableWriteAheadLogging()
+            }
         }
     }
 
@@ -61,6 +64,32 @@ class SqliteDatabasePlugin : Plugin() {
             call.resolve()
         } catch (e: Exception) {
             call.reject("Erreur execute: ${e.message}", e)
+        }
+    }
+
+    @PluginMethod
+    fun batch(call: PluginCall) {
+        val databaseName = call.getString("database") ?: "nutriscan_local.db"
+        val statements = call.getArray("statements", JSArray())
+        try {
+            val db = getDb(databaseName)
+            db.beginTransaction()
+            try {
+                for (i in 0 until statements.length()) {
+                    val entry = statements.getJSONObject(i)
+                    val values = entry.optJSONArray("values") ?: JSArray()
+                    val args = Array<Any?>(values.length()) { index ->
+                        if (values.isNull(index)) null else values.get(index)
+                    }
+                    db.execSQL(entry.getString("sql"), args)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Erreur écriture locale atomique", e)
         }
     }
 

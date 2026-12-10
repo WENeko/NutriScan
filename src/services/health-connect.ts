@@ -3,7 +3,7 @@
  * Stratégie : Lecture Hybridée (Énergie + Pas) avec Naming Android 14.
  */
 
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { calculateScientificGoals } from "@/utils/goals-calc";
 import { differenceInYears, format } from "date-fns";
 import { createThrottledHealthSync, runHealthImport } from "./foregroundHealthSync";

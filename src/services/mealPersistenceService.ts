@@ -7,7 +7,7 @@
  * permettait de forger des requêtes au nom de n'importe quel utilisateur.
  */
 
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { appLogger } from "./appLogger";
 import {
   buildStdNutrients,
@@ -16,7 +16,6 @@ import {
 } from "@/utils/nutrients-helpers";
 import { writeMealToHealthConnect } from "./nutritionWriter";
 import { normalizeWorkoutContext, type WorkoutContext } from "@/utils/metabolic-quality";
-import { shadowSaveMeal } from "./local-db/shadow-write";
 
 const PERSO_ENABLED = false;
 
@@ -192,7 +191,6 @@ export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMea
   void writeMealToHealthConnect(primaryMeal.id, mealData, items).catch(() => {});
   
   // Double écriture locale SQLite — non bloquant
-  void shadowSaveMeal(primaryMeal, items).catch(() => {});
   
   return { lovable: primaryMeal, personal: null as PersoBridgeResult | null };
 };

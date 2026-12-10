@@ -1,88 +1,55 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { SQL_INIT_STATEMENTS, SCHEMA_VERSION } from "./schema";
-import { DB_FILENAME } from "./backup-service";
+import { SQL_INIT_STATEMENTS, SQL_MIRROR_STATEMENTS, SCHEMA_VERSION } from "./schema";
 
+export const DB_FILENAME = "nutriscan_local.db";
+export interface SqlStatement { sql: string; values?: any[] }
 interface NativeSqlitePlugin {
   open(options: { database: string }): Promise<void>;
   execute(options: { database: string; statements: string }): Promise<void>;
   query(options: { database: string; statement: string; values?: any[] }): Promise<{ values: any[] }>;
   run(options: { database: string; statement: string; values?: any[] }): Promise<{ changes?: number; lastId?: number }>;
+  batch(options: { database: string; statements: SqlStatement[] }): Promise<void>;
   close(options: { database: string }): Promise<void>;
 }
-
-// Proxy natif Capacitor pour SQLite
 const NativeSQLite = registerPlugin<NativeSqlitePlugin>("CapacitorSQLite");
-
 export interface DatabaseClient {
   execute(sql: string): Promise<void>;
   query<T = any>(sql: string, params?: any[]): Promise<T[]>;
   run(sql: string, params?: any[]): Promise<{ changes?: number; lastId?: number }>;
+  batch(statements: SqlStatement[]): Promise<void>;
 }
 
-let isInitialized = false;
-
-// Mémoire de secours pour le mode Web / Preview
-const webMemoryStore = new Map<string, any[]>();
-
-class LocalDatabaseClient implements DatabaseClient {
-  private dbName = DB_FILENAME;
-
+export class LocalDatabaseClient implements DatabaseClient {
+  private initialized?: Promise<void>;
+  constructor(private native = NativeSQLite, private isAndroid = () => Capacitor.getPlatform() === "android") {}
   async init(): Promise<void> {
-    if (isInitialized) return;
-
-    if (Capacitor.isNativePlatform()) {
-      try {
-        await NativeSQLite.open({ database: this.dbName });
-        await NativeSQLite.execute({
-          database: this.dbName,
-          statements: SQL_INIT_STATEMENTS,
-        });
-        await NativeSQLite.execute({
-          database: this.dbName,
-          statements: `PRAGMA user_version = ${SCHEMA_VERSION};`,
-        });
-      } catch (err) {
-        console.error("[sqlite-client] Erreur d'initialisation native:", err);
-      }
-    } else {
-      console.info("[sqlite-client] Mode Web/Preview : persistance en mémoire active.");
-    }
-
-    isInitialized = true;
+    if (!this.isAndroid()) throw new Error("SQLite local nécessite l'application Android.");
+    if (!this.initialized) this.initialized = this.initialize().catch((error) => { this.initialized = undefined; throw error; });
+    return this.initialized;
   }
-
+  private async initialize(): Promise<void> {
+    await this.native.open({ database: DB_FILENAME });
+    const result = await this.native.query({ database: DB_FILENAME, statement: "PRAGMA user_version;" });
+    const version = Number(result.values?.[0]?.user_version ?? 0);
+    if (version > SCHEMA_VERSION) throw new Error("La base locale provient d'une version plus récente de NutriScan.");
+    // Schema and version change commit together, never downgrade or falsely mark a failed migration.
+    if (version < SCHEMA_VERSION) await this.native.execute({
+      database: DB_FILENAME,
+      statements: `${version < 1 ? SQL_INIT_STATEMENTS : ""}\n${SQL_MIRROR_STATEMENTS}\nPRAGMA user_version = ${SCHEMA_VERSION};`,
+    });
+  }
   async execute(sql: string): Promise<void> {
-    await this.init();
-    if (Capacitor.isNativePlatform()) {
-      await NativeSQLite.execute({ database: this.dbName, statements: sql });
-    }
+    await this.init(); await this.native.execute({ database: DB_FILENAME, statements: sql });
   }
-
   async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
-    await this.init();
-    if (Capacitor.isNativePlatform()) {
-      const res = await NativeSQLite.query({
-        database: this.dbName,
-        statement: sql,
-        values: params,
-      });
-      return (res.values ?? []) as T[];
-    }
-    return [] as T[];
+    await this.init(); const res = await this.native.query({ database: DB_FILENAME, statement: sql, values: params });
+    return (res.values ?? []) as T[];
   }
-
   async run(sql: string, params: any[] = []): Promise<{ changes?: number; lastId?: number }> {
-    await this.init();
-    if (Capacitor.isNativePlatform()) {
-      const res = await NativeSQLite.run({
-        database: this.dbName,
-        statement: sql,
-        values: params,
-      });
-      return { changes: res.changes, lastId: res.lastId };
-    }
-    return { changes: 1 };
+    await this.init(); return this.native.run({ database: DB_FILENAME, statement: sql, values: params });
+  }
+  async batch(statements: SqlStatement[]): Promise<void> {
+    await this.init(); if (statements.length) await this.native.batch({ database: DB_FILENAME, statements });
   }
 }
-
 export const localDb = new LocalDatabaseClient();

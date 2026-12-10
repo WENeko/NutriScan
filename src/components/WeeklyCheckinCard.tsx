@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { format, startOfWeek } from "date-fns";
 import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "sonner";
 import { useAdaptiveTdee } from "@/components/AdaptiveTdeeCard";
 import { proposeCheckin, targetStatus, detectSportArbitration } from "@/utils/weekly-checkin";
