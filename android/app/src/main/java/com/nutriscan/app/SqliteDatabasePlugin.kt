@@ -215,5 +215,61 @@ class SqliteDatabasePlugin : Plugin() {
             call.reject("Erreur export SQLite: ${e.message}", e)
         }
     }
+    @PluginMethod
+    fun restoreDatabase(call: PluginCall) {
+        val databaseName = call.getString("database") ?: "nutriscan_local.db"
+        val base64Data = call.getString("data")
+        if (base64Data.isNullOrBlank()) {
+            call.reject("Données de la base manquantes")
+            return
+        }
+
+        try {
+            // 1. Fermer la base active pour libérer les verrous
+            databases.remove(databaseName)?.close()
+
+            val dbFile = context.getDatabasePath(databaseName)
+            val backupFile = java.io.File(dbFile.parentFile, "$databaseName.bak")
+            val tempFile = java.io.File(dbFile.parentFile, "$databaseName.tmp")
+
+            // 2. Écrire le contenu importé dans un fichier temporaire
+            val bytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT)
+            tempFile.outputStream().use { it.write(bytes) }
+
+            // 3. Valider l'intégrité SQLite du fichier temporaire avant de l'adopter
+            val testDb = SQLiteDatabase.openDatabase(tempFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            var isValid = false
+            testDb.rawQuery("PRAGMA integrity_check;", null).use { cursor ->
+                if (cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)) {
+                    isValid = true
+                }
+            }
+            testDb.close()
+
+            if (!isValid) {
+                tempFile.delete()
+                call.reject("Fichier corrompu : échec du test d'intégrité SQLite")
+                return
+            }
+
+            // 4. Substitution atomique (avec backup de sécurité de l'ancienne)
+            if (dbFile.exists()) {
+                dbFile.copyTo(backupFile, overwrite = true)
+                // Supprimer les journaux WAL résiduels
+                java.io.File(dbFile.parentFile, "$databaseName-wal").delete()
+                java.io.File(dbFile.parentFile, "$databaseName-shm").delete()
+            }
+            tempFile.copyTo(dbFile, overwrite = true)
+            tempFile.delete()
+            backupFile.delete()
+
+            // 5. Réouvrir la base
+            getDb(databaseName)
+
+            call.resolve(JSObject().put("success", true))
+        } catch (e: Exception) {
+            call.reject("Échec de la restauration : ${e.message}", e)
+        }
+    }
     
 }
