@@ -1331,8 +1331,6 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
             <AppPermissionsSettings />
 
             <BackupSettingsSection />
-
-            <MealCardSettings />
             
             <MealCardSettings />
           </>
