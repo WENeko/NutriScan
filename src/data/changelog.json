@@ -1,5 +1,6 @@
 {
   "changes": [
+    { "id": "2026-12-11-initial-seed-once", "sections": [{ "title": "Stockage local", "items": ["Le rapatriement initial réussi ne se relance plus au redémarrage ou au retour dans l’application. Fermer sa fenêtre ne valide jamais un transfert incomplet."] }] },
     { "id": "2026-12-10-sqlite-write-mirror", "sections": [{ "title": "Préparation du stockage local", "items": ["Copie SQLite des créations, modifications et suppressions des repas, recettes, préférences, mesures, eau et imports sportifs sur Android, sans changer les lectures cloud.", "Rapatriement paginé des lignes complètes et photos, migration locale versionnée et signalement des transferts incomplets."] }] },
     { "id": "2026-12-09-checkin-body-targets", "sections": [{ "title": "Bilan hebdomadaire et objectifs", "items": ["Choix Perte de gras / Maintien / Prise de muscle disponible dans tous les modes, sans écraser les cibles manuelles. Le bilan signale une cible corporelle manquante avec accès direct, la distance restante, et propose le maintien quand la cible est atteinte."] }] },
     { "id": "2026-12-08-recipe-url-import", "sections": [{ "title": "Recettes par lien", "items": ["Import gratuit des listes d’ingrédients structurées depuis six sites de recettes. Vérification de la liste et des portions avant analyse habituelle et enregistrement explicite."] }] },

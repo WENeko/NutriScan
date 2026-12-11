@@ -129,6 +129,8 @@
 - [ ] Vérifier les raccourcis par appui long, caméra/scanner et ajout d’eau sur appareil Android — nouvel APK manuel et appareil nécessaires
 
 ## Migration SQLite — phase 1 actuelle
+- [x] Empêcher la relance du seed réussi au redémarrage/reprise et sur drapeau de réparation ; validation uniquement après succès, 41 tests ciblés réussis
+- [ ] Vérifier deux redémarrages après seed réussi sur Android — nouvel APK et appareil nécessaires
 - [ ] Couvrir toutes les créations/modifications/suppressions utilisateur par un adaptateur commun, conserver les lectures cloud
 - [ ] Rapatrier les lignes complètes et images avec pagination, migration versionnée et erreurs explicites
 - [ ] Tests des écritures, suppression, échec cloud/local, concurrence et compilation

@@ -6,6 +6,7 @@ import { MIRRORED_TABLES, MIRROR_REPAIR_KEY, withMirrorLock, writeMirrorRows, re
 export interface SeedProgress { phase: string; progress: number; total: number; isComplete: boolean; error?: string }
 export type SeedProgressCallback = (progress: SeedProgress) => void;
 const PAGE_SIZE = 200;
+export const SEED_COMPLETED_KEY = "nutriscan_local_seed_v2";
 let running: Promise<{ success: boolean; stats: Record<string, number> }> | undefined;
 
 /** One import at a time; concurrent successful writes are queued behind it, never overwritten by seed. */
@@ -18,6 +19,9 @@ export function runInitialSeed(onProgress?: SeedProgressCallback): Promise<{ suc
       const { data, error } = await supabase.auth.getUser();
       if (error || !data.user) throw new Error("Connectez-vous pour rapatrier vos données.");
       const userId = data.user.id;
+      const completionKey = `${SEED_COMPLETED_KEY}:${userId}`;
+      const { value } = await Preferences.get({ key: completionKey });
+      if (value === "true") return { success: true, stats };
       const parents: Record<string, string[]> = { meals: [], custom_foods: [] };
       let progress = 0;
       for (const table of MIRRORED_TABLES) {
@@ -56,6 +60,8 @@ export function runInitialSeed(onProgress?: SeedProgressCallback): Promise<{ suc
         progress++;
       }
       await Preferences.set({ key: MIRROR_REPAIR_KEY, value: "false" });
+      // Persist completion before reporting success, independently of the dialog lifecycle.
+      await Preferences.set({ key: completionKey, value: "true" });
       onProgress?.({ phase: "Terminé", progress: total, total, isComplete: true });
       return { success: true, stats };
     } catch (error) {
