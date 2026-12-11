@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCloudRepository } from "./cloud-repository";
 
-function fixture(response: any, enabled = true, mirror = vi.fn().mockResolvedValue(undefined)) {
+function fixture(response: any, enabled = true, mirror = vi.fn().mockResolvedValue(undefined), readLocal = vi.fn().mockResolvedValue(undefined)) {
   const calls: any[] = [];
   const builder: any = { then: (resolve: any, reject: any) => Promise.resolve(response).then(resolve, reject) };
   for (const method of ["select", "insert", "upsert", "update", "delete", "eq", "in", "single", "maybeSingle", "order", "range"]) {
     builder[method] = (...args: any[]) => { calls.push([method, ...args]); return builder; };
   }
   const source = { from: vi.fn((_table: string) => builder), auth: { session: "unchanged" } };
-  return { repository: createCloudRepository(source, () => enabled, mirror), calls, mirror, source };
+  return { repository: createCloudRepository(source, () => enabled, mirror, readLocal), calls, mirror, source };
 }
 
 describe("phase 1 cloud repository", () => {
@@ -58,5 +58,17 @@ describe("phase 1 cloud repository", () => {
     const { repository, mirror, calls } = fixture({ data: null, error: null });
     await repository.from("ai_providers").delete().eq("id", "p");
     expect(mirror).not.toHaveBeenCalled(); expect(calls).not.toContainEqual(["select", "*"]);
+  });
+  it("serves reads from SQLite without calling the cloud", async () => {
+    const local = { data: { user_id: "u", goals: { calories: 2200 } }, error: null };
+    const { repository, mirror } = fixture({ data: null, error: { message: "offline" } }, true, undefined, vi.fn().mockResolvedValue(local));
+    expect(await repository.from("profiles").select("*").eq("user_id", "u").single()).toEqual(local);
+    expect(mirror).not.toHaveBeenCalled();
+  });
+  it("falls back to cloud when local misses and self-heals full rows only", async () => {
+    const row = { id: "m", user_id: "u" };
+    const { repository, mirror } = fixture({ data: [row], error: null });
+    expect((await repository.from("meals").select("*").eq("user_id", "u")).data).toEqual([row]);
+    expect(mirror).toHaveBeenCalledWith("meals", "save", [row]);
   });
 });

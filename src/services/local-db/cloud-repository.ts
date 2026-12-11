@@ -1,5 +1,6 @@
 import { supabase as client } from "@/integrations/supabase/client";
 import { Capacitor } from "@capacitor/core";
+import { readLocal as defaultReadLocal, type Call } from "./local-read";
 import { mirrorRows, MIRRORED_TABLES, markMirrorFailure } from "./shadow-write";
 
 const mutations = new Set(["insert", "upsert", "update", "delete"]);
@@ -9,6 +10,7 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
   source: T,
   enabled = () => Capacitor.getPlatform() === "android",
   mirror = mirrorRows,
+  readLocal: (table: string, calls: Call[]) => Promise<any> = defaultReadLocal,
 ): T {
   return new Proxy(source, {
     get(target, property) {
@@ -21,10 +23,23 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
         let operation: string | undefined;
         let selection: string | undefined;
         let execution: Promise<any> | undefined;
+        const calls: Call[] = [];
         const wrap = (builder: any): any => new Proxy(builder, {
           get(query, method) {
             if (method === "then") return (resolve: any, reject: any) => {
               execution ??= (async () => {
+                if (!operation) {
+                  // Phase 2: SQLite first, cloud fallback with background self-heal of full rows.
+                  const local = await readLocal(table, calls);
+                  if (local) return local;
+                  const response = await query;
+                  const sel = calls.find(([m]) => m === "select")?.[1];
+                  if (!response.error && response.data && (sel === undefined || sel === "*")) {
+                    const rows = Array.isArray(response.data) ? response.data : [response.data];
+                    void mirror(table, "save", rows).catch(() => undefined);
+                  }
+                  return response;
+                }
                 // Obtain the actual persisted rows, including server IDs/defaults; never mirror input guesses.
                 const response = await (operation && selection === undefined ? query.select("*") : query);
                 if (operation && !response.error) {
@@ -50,6 +65,7 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
             if (typeof value !== "function") return value;
             return (...args: any[]) => {
               if (mutations.has(String(method))) operation = String(method);
+              calls.push([String(method), ...args]);
               if (method === "select" && operation) {
                 selection = args[0] ?? "*";
                 args[0] = selection === "*" ? "*" : `*,${selection}`;
