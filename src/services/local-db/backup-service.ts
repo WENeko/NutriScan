@@ -119,13 +119,10 @@ export async function executeScheduledBackup(): Promise<void> {
     const res = await writeBackupToFolder(settings.backupFolderUri);
     if (!res.success) throw new Error(res.error);
   } else {
-    const stat = await Filesystem.stat({
-      path: DB_FILENAME,
-      directory: Directory.Data,
-    }).catch(() => null);
-
-    if (!stat) throw new Error("Fichier de base de données introuvable.");
+    // Si la destination est "share", le partage système ne s'exécute que sur action manuelle.
+    return;
   }
+
 }
 
 import { registerPlugin } from "@capacitor/core";
