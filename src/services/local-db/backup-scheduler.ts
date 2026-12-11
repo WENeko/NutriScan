@@ -12,20 +12,37 @@ let isListenerRegistered = false;
 
 export async function loadBackupSettings(): Promise<BackupSettings> {
   try {
+    const rawLocal = localStorage.getItem(PREF_KEY);
+    if (rawLocal) {
+      return { ...DEFAULT_BACKUP_SETTINGS, ...JSON.parse(rawLocal) };
+    }
+  } catch {}
+
+  try {
     const { value } = await Preferences.get({ key: PREF_KEY });
-    if (!value) return DEFAULT_BACKUP_SETTINGS;
-    return { ...DEFAULT_BACKUP_SETTINGS, ...JSON.parse(value) };
-  } catch {
-    return DEFAULT_BACKUP_SETTINGS;
-  }
+    if (value) {
+      const parsed = JSON.parse(value);
+      try { localStorage.setItem(PREF_KEY, value); } catch {}
+      return { ...DEFAULT_BACKUP_SETTINGS, ...parsed };
+    }
+  } catch {}
+
+  return DEFAULT_BACKUP_SETTINGS;
 }
 
 export async function saveBackupSettings(settings: BackupSettings): Promise<void> {
-  await Preferences.set({
-    key: PREF_KEY,
-    value: JSON.stringify(settings),
-  });
+  const json = JSON.stringify(settings);
+  try {
+    localStorage.setItem(PREF_KEY, json);
+  } catch {}
+  try {
+    await Preferences.set({
+      key: PREF_KEY,
+      value: json,
+    });
+  } catch {}
 }
+
 
 /**
  * Détermine si le délai d'intervalle est écoulé pour déclencher la sauvegarde.
