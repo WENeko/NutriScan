@@ -61,6 +61,7 @@ export function runInitialSeed(onProgress?: SeedProgressCallback): Promise<{ suc
       }
       await Preferences.set({ key: MIRROR_REPAIR_KEY, value: "false" });
       // Persist completion before reporting success, independently of the dialog lifecycle.
+      try { localStorage.setItem(completionKey, "true"); } catch {}
       await Preferences.set({ key: completionKey, value: "true" });
       onProgress?.({ phase: "Terminé", progress: total, total, isComplete: true });
       return { success: true, stats };
