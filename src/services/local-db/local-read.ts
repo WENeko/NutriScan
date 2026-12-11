@@ -53,8 +53,13 @@ export async function readLocal(table: string, calls: Call[]): Promise<{ data: a
     if (!LOCAL_READ_TABLES.has(table)) return undefined;
     const owner = calls.find(([m, c]) => m === "eq" && c === "user_id")?.[2];
     if (!owner) return undefined;
-    const { value } = await Preferences.get({ key: `${SEED_COMPLETED_KEY}:${owner}` });
-    if (value !== "true") return undefined;
+    const localFlag = typeof localStorage !== "undefined" ? localStorage.getItem(`${SEED_COMPLETED_KEY}:${owner}`) : null;
+    if (localFlag !== "true") {
+      const { value } = await Preferences.get({ key: `${SEED_COMPLETED_KEY}:${owner}` });
+      if (value !== "true") return undefined;
+      try { localStorage.setItem(`${SEED_COMPLETED_KEY}:${owner}`, "true"); } catch {}
+    }
+
     const raw = await localDb.query<{ data_json: string }>(
       "SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ?", [table, owner]);
     const result = evaluate(raw.map((r) => JSON.parse(r.data_json)), calls);
