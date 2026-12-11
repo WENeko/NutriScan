@@ -310,14 +310,41 @@ class SqliteDatabasePlugin : Plugin() {
             context.contentResolver.takePersistableUriPermission(uri, takeFlags)
         } catch (_: Exception) {}
 
-        var folderName = uri.lastPathSegment?.substringAfterLast(":") ?: "Dossier sélectionné"
-        if (folderName.isBlank()) folderName = "Dossier sélectionné"
+        var folderName: String? = null
+        try {
+            val docId = DocumentsContract.getTreeDocumentId(uri)
+            val docUri = DocumentsContract.buildDocumentUriUsingTree(uri, docId)
+            context.contentResolver.query(
+                docUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    if (idx != -1) {
+                        folderName = cursor.getString(idx)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        if (folderName.isNullOrBlank()) {
+            val segment = uri.lastPathSegment?.substringAfterLast(":")
+            folderName = if (!segment.isNullOrBlank() && !segment.contains("acc=") && !segment.contains("encoded=")) {
+                segment
+            } else if (uri.authority?.contains("docs") == true) {
+                "Google Drive"
+            } else {
+                "Dossier sélectionné"
+            }
+        }
 
         val ret = JSObject()
         ret.put("uri", uri.toString())
         ret.put("folderName", folderName)
         call.resolve(ret)
     }
+
 
     @PluginMethod
     fun writeBackupToFolder(call: PluginCall) {
