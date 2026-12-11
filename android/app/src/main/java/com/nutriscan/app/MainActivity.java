@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(Camera2Plugin.class);
     registerPlugin(com.nutriscan.app.vlm.LocalVlmPlugin.class);
     registerPlugin(SqliteDatabasePlugin.class);
+    registerPlugin(com.capacitorjs.plugins.preferences.PreferencesPlugin.class);
     
     super.onCreate(savedInstanceState);
   }
