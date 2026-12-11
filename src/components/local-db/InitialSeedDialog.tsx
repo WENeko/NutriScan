@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { runInitialSeed, SeedProgress, SEED_COMPLETED_KEY } from "@/services/local-db/seed-service";
+import { localDb } from "@/services/local-db/sqlite-client";
+import { runInitialSeed, SeedProgress, SEED_COMPLETED_KEY } from "@/services/local-db/seed-service";
 import { Database, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export function InitialSeedDialog({ userId }: { userId: string | null }) {
@@ -24,15 +26,20 @@ export function InitialSeedDialog({ userId }: { userId: string | null }) {
   const handleStartSeed = async () => {
     if (!userId || Capacitor.getPlatform() !== "android" || starting.current) return;
     starting.current = true;
-    setIsOpen(true);
-    setIsRunning(true);
     setFinalStats(null);
     const result = await runInitialSeed(setProgress);
     starting.current = false;
     setIsRunning(false);
     if (result.success) {
-      setFinalStats(result.stats);
+      const hasImportedData = (result.stats.meals + result.stats.photos + result.stats.bodyMeasurements + result.stats.goals) > 0;
+      if (hasImportedData) {
+        setIsOpen(true);
+        setFinalStats(result.stats);
+      } else {
+        setIsOpen(false);
+      }
     } else {
+      setIsOpen(true);
       setProgress((previous) => previous?.error ? previous : {
         phase: "Transfert interrompu", progress: 0, total: 1, isComplete: false,
         error: "Le transfert est incomplet. Vos données cloud sont conservées ; vous pouvez réessayer.",
@@ -45,11 +52,25 @@ export function InitialSeedDialog({ userId }: { userId: string | null }) {
     let active = true;
     const checkStatus = async () => {
       const { value } = await Preferences.get({ key: `${SEED_COMPLETED_KEY}:${userId}` });
-      if (active && value !== "true") void handleStartSeed();
+      if (value === "true") return;
+
+      try {
+        const rows = await localDb.query<{ count: number }>(
+          "SELECT count(*) as count FROM local_cloud_rows WHERE user_id = ?",
+          [userId]
+        );
+        if ((rows[0]?.count ?? 0) > 0) {
+          await Preferences.set({ key: `${SEED_COMPLETED_KEY}:${userId}`, value: "true" });
+          return;
+        }
+      } catch {}
+
+      if (active) void handleStartSeed();
     };
     void checkStatus();
     return () => { active = false; };
   }, [userId]);
+
 
   const handleClose = () => {
     setIsOpen(false);
