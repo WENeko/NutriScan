@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { runInitialSeed, SeedProgress, SEED_COMPLETED_KEY } from "@/services/local-db/seed-service";
 import { localDb } from "@/services/local-db/sqlite-client";
-import { runInitialSeed, SeedProgress, SEED_COMPLETED_KEY } from "@/services/local-db/seed-service";
 import { Database, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 export function InitialSeedDialog({ userId }: { userId: string | null }) {
