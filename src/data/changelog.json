@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-12-health-permissions-unified",
+      "sections": [{ "title": "Réglages", "items": ["Autorisations Santé Connect, sources de données et envoi des repas réunis dans Santé & Activité connectée ; caméra, galerie et notifications restent dans les autorisations de l’appareil."] }]
+    },
+    {
       "id": "2026-12-11-local-first-read",
       "sections": [
         {

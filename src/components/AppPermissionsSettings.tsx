@@ -3,18 +3,8 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { REMINDERS_CHANGED, testWeighinNotification } from "@/services/weighinNotifications";
-import { ShieldCheck, Camera as CameraIcon, Images, HeartPulse, Bell, RefreshCw, ExternalLink, Utensils } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
-import {
-  isNutritionWriterAvailable,
-  hasNutritionWritePermission,
-  requestNutritionWritePermission,
-  isNutritionSyncEnabled,
-  setNutritionSyncEnabled,
-} from "@/services/nutritionWriter";
+import { ShieldCheck, Camera as CameraIcon, Images, Bell, RefreshCw, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cleanResyncNutrition } from "@/services/healthConnectReconciler";
-import { checkHealthPermissions, requestHealthPermissions } from "@/services/health-connect";
 import { useToast } from "@/hooks/use-toast";
 
 type Status = "granted" | "denied" | "unknown" | "unavailable" | "prompt";
@@ -48,33 +38,15 @@ async function getAppSettingsPlugin(): Promise<AppSettingsPluginType> {
 }
 
 /** Menu des autorisations de l'application (Profil → Réglages). */
-const AppPermissionsSettings: React.FC = () => {
+const AppPermissionsSettings: React.FC<{ onOpenHealth?: () => void }> = ({ onOpenHealth }) => {
   const { toast } = useToast();
   const isNative = Capacitor.isNativePlatform();
   const [camera, setCamera] = useState<Status>(isNative ? "unknown" : "unavailable");
   const [photos, setPhotos] = useState<Status>(isNative ? "unknown" : "unavailable");
-  const [health, setHealth] = useState<Status>(isNative ? "unknown" : "unavailable");
   const [notifications, setNotifications] = useState<Status>("prompt");
   const [exactAlarm, setExactAlarm] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [nutriWrite, setNutriWrite] = useState<Status>(isNative ? "unknown" : "unavailable");
-  const [nutriSync, setNutriSync] = useState<boolean>(isNutritionSyncEnabled());
   const [loading, setLoading] = useState(false);
-  const [cleaning, setCleaning] = useState(false);
-
-  const cleanDuplicates = async () => {
-    if (!window.confirm("Supprimer les repas NutriScan de Santé Connect (12 derniers mois) puis les renvoyer depuis l'application ?")) return;
-    setCleaning(true);
-    try {
-      await cleanResyncNutrition(365);
-      toast({ title: "Doublons supprimés", description: "Les repas ont été renvoyés une seule fois." });
-    } catch (e) {
-      toast({ title: "Nettoyage impossible", description: (e as Error)?.message, variant: "destructive" });
-    } finally {
-      setCleaning(false);
-    }
-  };
-
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -89,17 +61,7 @@ const AppPermissionsSettings: React.FC = () => {
           setCamera("unknown");
           setPhotos("unknown");
         }
-        try {
-          setHealth((await checkHealthPermissions()) ? "granted" : "denied");
-        } catch {
-          setHealth("unknown");
-        }
-        try {
-          if (!(await isNutritionWriterAvailable())) setNutriWrite("unavailable");
-          else setNutriWrite((await hasNutritionWritePermission()) ? "granted" : "denied");
-        } catch {
-          setNutriWrite("unknown");
-        }
+
       }
       if (isNative) {
         try {
@@ -142,41 +104,6 @@ const AppPermissionsSettings: React.FC = () => {
     }
   };
 
-  const requestHealth = async () => {
-    try {
-      const ok = await requestHealthPermissions();
-      setHealth(ok ? "granted" : "denied");
-      if (!ok) toast({ title: "Autorisations Santé refusées", variant: "destructive" });
-    } catch (e: any) {
-      toast({ title: "Santé Connect indisponible", description: e?.message, variant: "destructive" });
-    }
-  };
-
-  const requestNutritionWrite = async () => {
-    try {
-      const ok = await requestNutritionWritePermission();
-      setNutriWrite(ok ? "granted" : "denied");
-      if (ok) {
-        setNutritionSyncEnabled(true);
-        setNutriSync(true);
-        toast({ title: "Écriture nutrition activée", description: "Tes repas seront envoyés vers Santé Connect." });
-      } else {
-        toast({ title: "Autorisation d'écriture refusée", variant: "destructive" });
-      }
-    } catch (e: any) {
-      toast({ title: "Santé Connect indisponible", description: e?.message, variant: "destructive" });
-    }
-  };
-
-  const toggleNutriSync = async (next: boolean) => {
-    if (next && nutriWrite !== "granted") {
-      await requestNutritionWrite();
-      return;
-    }
-    setNutritionSyncEnabled(next);
-    setNutriSync(next);
-  };
-
   const requestNotifications = async () => {
     try {
       const res = await LocalNotifications.requestPermissions();
@@ -213,7 +140,6 @@ const AppPermissionsSettings: React.FC = () => {
   const items: PermItem[] = [
     { id: "camera", icon: CameraIcon, label: "Caméra", desc: "Photographier un repas pour l'analyse IA", status: camera, request: isNative ? requestCamera : undefined },
     { id: "photos", icon: Images, label: "Photos / Galerie", desc: "Choisir une photo existante à analyser", status: photos, request: isNative ? requestCamera : undefined },
-    { id: "health", icon: HeartPulse, label: "Santé Connect", desc: "Poids, masse grasse, calories sportives, pas", status: health, request: isNative ? requestHealth : undefined },
     { id: "notifications", icon: Bell, label: "Notifications", desc: isNative ? "Rappels de pesée sur le téléphone" : "Rappels planifiés disponibles dans l’application Android", status: notifications, request: isNative ? requestNotifications : undefined },
   ];
 
@@ -240,14 +166,14 @@ const AppPermissionsSettings: React.FC = () => {
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-primary" />
-          <h2 className="font-display font-semibold text-base">Autorisations de l'app</h2>
+          <h2 className="font-display font-semibold text-base">Autorisations de l’appareil</h2>
         </div>
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={refresh} disabled={loading} aria-label="Rafraîchir les autorisations">
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </Button>
       </div>
       <p className="text-xs text-muted-foreground mb-4">
-        Vérifie et accorde les autorisations nécessaires au scan, à la synchronisation santé et aux rappels.
+        Vérifie et accorde les autorisations nécessaires au scan et aux rappels.
       </p>
 
       <div className="space-y-2">
@@ -285,26 +211,9 @@ const AppPermissionsSettings: React.FC = () => {
         </div>
       )}
 
-      <div className="flex items-center gap-3 p-3 mt-2 rounded-xl bg-muted/50">
-        <Utensils className="w-4 h-4 text-primary shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold truncate">Écrire la nutrition dans Santé Connect</p>
-          <p className="text-[11px] text-muted-foreground">
-            Envoie calories, macros et micronutriments de chaque repas ({STATUS_META[nutriWrite].label})
-          </p>
-        </div>
-        <Switch
-          checked={nutriSync && nutriWrite === "granted"}
-          onCheckedChange={(v) => void toggleNutriSync(v)}
-          disabled={!isNative}
-          aria-label="Activer l'écriture nutrition dans Santé Connect"
-        />
-      </div>
-
-      {isNative && nutriSync && nutriWrite === "granted" && (
-        <Button variant="outline" className="w-full mt-2 rounded-xl" onClick={() => void cleanDuplicates()} disabled={cleaning}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${cleaning ? "animate-spin" : ""}`} />
-          {cleaning ? "Nettoyage en cours…" : "Nettoyer les doublons Santé Connect"}
+      {onOpenHealth && (
+        <Button variant="link" className="w-full mt-3 whitespace-normal h-auto" onClick={onOpenHealth}>
+          Santé Connect : autorisations et sources de données
         </Button>
       )}
 

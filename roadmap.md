@@ -136,3 +136,8 @@
 - [ ] Tests des écritures, suppression, échec cloud/local, concurrence et compilation
 - [ ] Valider moteur SQLite et double écriture sur Android — appareil et nouvel APK nécessaires
 - [ ] Valider export/restauration SQLite avec images et destination externe avant phase 2
+
+## Regroupement des autorisations Santé Connect
+- [x] Réunir lecture, écriture des repas et sources ; conserver les permissions appareil séparées et un renvoi santé
+- [ ] Tests ciblés et vérification de l’affichage
+- [ ] Valider les demandes natives sur Android — nouvel APK et appareil nécessaires

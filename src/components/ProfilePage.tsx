@@ -1328,7 +1328,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
 
             <ThemeColorsSettings />
 
-            <AppPermissionsSettings />
+            <AppPermissionsSettings onOpenHealth={() => setSubPage("health")} />
 
             <BackupSettingsSection />
             

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import HealthNutritionSettings from "./HealthNutritionSettings";
 import { Switch } from "@/components/ui/switch";
 import { ArrowLeft, Smartphone, Weight, Activity, Moon, Flame, Shield, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,8 +10,6 @@ import {
   isHealthConnectAvailable,
   checkHealthPermissions,
   requestHealthPermissions,
-  readNativeHealthData,
-  syncHealthData,
   onAppResumeRecheck,
   type HealthConnectPreferences,
 } from "@/services/health-connect";
@@ -18,13 +17,6 @@ import { listDetectedSources } from "@/services/sport-calories";
 import { importSportHistory } from "@/services/sport-history";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
-
-// Import direct pour le debug si nécessaire
-const getHealthPlugin = async () => {
-  const { Capacitor } = window as any;
-  if (!Capacitor || !Capacitor.Plugins.Health) return null;
-  return Capacitor.Plugins.Health;
-};
 
 interface DataSourcesSettingsProps {
   onBack?: () => void;
@@ -101,7 +93,7 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
         isHealthConnectAvailable(),
         checkHealthPermissions(),
       ]);
-      const connected = available || permissionsGranted;
+      const connected = available && permissionsGranted;
       console.log("[DataSources] Health Connect status:", JSON.stringify({ available, permissionsGranted, connected }));
       setIsConnected(connected);
     } catch (e) {
@@ -112,106 +104,14 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
     }
   };
 
-  const requestConnection = async () => {
+  const handleConnect = async () => {
     setIsChecking(true);
     try {
-      const Health = await getHealthPlugin();
-      
-      if (!Health) {
-        alert("ERREUR : Le plugin Health est introuvable dans Capacitor.Plugins");
-        setIsChecking(false);
-        return;
-      }
-
-      alert("Plugin détecté. Tentative d'autorisation native...");
-
-      // Appel direct avec capture d'erreur détaillée
-      try {
-        const result = await Health.requestAuthorization({
-          read: ['weight', 'bodyFat', 'skeletal_muscle_mass', 'steps', 'calories', 'sleep'],
-          write: [],
-        });
-
-        // Demande aussi les permissions custom BoneMass/LeanBodyMass + calories sportives
-        // (non exposées correctement par @capgo/capacitor-health → popups Health Connect dédiées)
-        try {
-          const BoneMass = (window as any).Capacitor?.Plugins?.BoneMass;
-          if (BoneMass) {
-            const bRes = await BoneMass.requestPermission();
-            alert("BoneMass/Lean : " + JSON.stringify(bRes));
-          }
-        } catch (boneErr: any) {
-          alert("Erreur BoneMass : " + (boneErr.message || JSON.stringify(boneErr)));
-        }
-
-        try {
-          const SportSamples = (window as any).Capacitor?.Plugins?.SportSamples;
-          if (SportSamples) {
-            const sRes = await SportSamples.requestPermission();
-            alert("Calories sportives : " + JSON.stringify(sRes));
-          }
-        } catch (sportErr: any) {
-          alert("Erreur Calories sportives : " + (sportErr.message || JSON.stringify(sportErr)));
-        }
-
-        alert("RÉPONSE DU SYSTÈME : " + JSON.stringify(result));
-
-        const granted = !!result;
-        setIsConnected(granted);
-
-        if (granted) {
-          toast({ title: "Health Connect activé", description: "Permissions accordées avec succès." });
-        } else {
-          toast({ title: "Permissions refusées", description: "Vérifie les réglages Santé Connect.", variant: "destructive" });
-        }
-      } catch (nativeError: any) {
-        alert("ERREUR NATIVE ANDROID : " + (nativeError.message || JSON.stringify(nativeError)));
-      }
-
-    } catch (e: any) {
-      alert("ERREUR GLOBALE : " + e.message);
-      toast({ title: "Erreur Health Connect", description: e.message, variant: "destructive" });
-    } finally {
-      setIsChecking(false);
-    }
-  };
-
-  const handleConnect = async () => {
-    await requestConnection();
-  };
-
-  const handleForceConnect = async () => {
-    if (typeof window !== "undefined") {
-      alert("Clic sur Forcer la connexion !"); 
-    }
-    await requestConnection();
-  };
-
-  const handleSync = async () => {
-    if (typeof window !== "undefined") {
-      window.alert("DEBUG: Début de la synchronisation");
-    }
-    setIsSyncing(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast({ title: "Non connecté", description: "Connecte-toi pour synchroniser.", variant: "destructive" });
-        return;
-      }
-      const healthData = await readNativeHealthData(30);
-      const result = await syncHealthData(user.id, healthData, prefs);
-      if (result.synced.length) {
-        toast({ title: "Synchronisation réussie", description: `Données synchronisées : ${result.synced.join(", ")}` });
-      }
-      if (result.errors.length) {
-        toast({ title: "Erreurs partielles", description: result.errors.join("; "), variant: "destructive" });
-      }
-    } catch (e: any) {
-      alert("Erreur de synchro : " + e.message);
-      toast({ title: "Erreur de synchronisation", description: e.message, variant: "destructive" });
-    } finally {
-      setIsSyncing(false);
-    }
+      await requestHealthPermissions();
+      await checkAvailability();
+    } catch (e) {
+      toast({ title: "Santé Connect indisponible", description: e instanceof Error ? e.message : "Réessayez.", variant: "destructive" });
+    } finally { setIsChecking(false); }
   };
 
   const togglePref = (key: keyof HealthConnectPreferences) => {
@@ -228,8 +128,8 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
           </button>
         )}
         <div>
-          <h2 className="font-display font-bold text-lg">Sources de Données</h2>
-          <p className="text-xs text-muted-foreground">Connecte tes appareils de santé</p>
+          <h2 className="font-display font-bold text-lg">Santé Connect & Sources de données</h2>
+          <p className="text-xs text-muted-foreground">Autorisations, données lues et repas envoyés</p>
         </div>
       </div>
 
@@ -240,14 +140,14 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
         </div>
         <div className="flex-1">
           <p className="font-semibold text-sm">
-            {isChecking ? "Vérification…" : isConnected ? "Health Connect activé" : "Health Connect non disponible"}
+            {isChecking ? "Vérification…" : isConnected ? "Lecture Santé Connect autorisée" : "Lecture Santé Connect non autorisée"}
           </p>
           <p className="text-xs text-muted-foreground">
             {isChecking
               ? "Détection en cours…"
               : isConnected
               ? "Les données sont synchronisées automatiquement"
-              : "Installe l'app native pour activer la synchronisation"}
+              : "Autorise la lecture sur Android pour activer la synchronisation"}
           </p>
         </div>
         <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? "bg-primary animate-pulse" : "bg-muted-foreground/30"}`} />
@@ -258,11 +158,9 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
         {!isConnected && (
           <>
             <Button onClick={handleConnect} className="flex-1" variant="outline" disabled={isChecking}>
-              <Smartphone className="w-4 h-4 mr-2" /> Connecter
+              <Smartphone className="w-4 h-4 mr-2" /> Autoriser Santé Connect
             </Button>
-            <Button onClick={handleForceConnect} className="flex-1" variant="secondary" disabled={isChecking}>
-              Forcer la connexion
-            </Button>
+
           </>
         )}
       </div>
@@ -272,8 +170,11 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
         </p>
       )}
 
+      <HealthNutritionSettings />
+
       {/* Data source switches */}
       <div className="space-y-3">
+        <h3 className="font-semibold text-sm">Données lues · sources de données</h3>
         {DATA_SOURCES.map((source) => {
           const Icon = source.icon;
           const enabled = prefs[source.key];
@@ -290,6 +191,7 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-sm">{source.label}</p>
                     <Switch
+                      aria-label={source.label}
                       checked={enabled}
                       onCheckedChange={() => togglePref(source.key)}
                       disabled={!isConnected}
