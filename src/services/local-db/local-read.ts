@@ -3,10 +3,10 @@ import { localDb } from "./sqlite-client";
 import { SEED_COMPLETED_KEY } from "./seed-service";
 
 /** Phase 2 step 1: tables read SQLite-first. Others stay cloud-only. */
-export const LOCAL_READ_TABLES = new Set(["profiles", "meals"]);
+export const LOCAL_READ_TABLES = new Set(["profiles", "meals", "body_composition", "custom_foods", "goals_history", "training_day_overrides", "water_logs"]);
 export type Call = [string, ...any[]];
 const FILTERS = new Set(["eq", "neq", "in", "gt", "gte", "lt", "lte", "is"]);
-const SUPPORTED = new Set([...FILTERS, "select", "order", "limit", "single", "maybeSingle"]);
+const SUPPORTED = new Set([...FILTERS, "select", "order", "limit", "range", "not", "single", "maybeSingle"]);
 
 /** Pure evaluation of a simple PostgREST chain; returns undefined when unsupported (→ cloud). */
 export function evaluate(rows: any[], calls: Call[]): { data: any; error: null } | undefined {
@@ -31,12 +31,19 @@ export function evaluate(rows: any[], calls: Call[]): { data: any; error: null }
     };
     out = out.filter(cmp);
   }
+  for (const [m, col, op, val] of calls) {
+    if (m !== "not") continue;
+    if (op !== "is" || val !== null) return undefined;
+    out = out.filter((r) => r[col] != null);
+  }
   for (const [m, col, opts] of calls.filter(([m]) => m === "order").reverse()) {
     const asc = opts?.ascending !== false;
     out.sort((a, b) => (a[col] === b[col] ? 0 : (a[col] > b[col] ? 1 : -1) * (asc ? 1 : -1)));
   }
   const limit = calls.find(([m]) => m === "limit")?.[1];
   if (typeof limit === "number") out = out.slice(0, limit);
+  const range = calls.find(([m]) => m === "range");
+  if (range) out = out.slice(range[1], range[2] + 1);
   if (sel.trim() !== "*") {
     const f = sel.split(",").map((k) => k.trim());
     out = out.map((r) => Object.fromEntries(f.map((k) => [k, r[k] ?? null])));
