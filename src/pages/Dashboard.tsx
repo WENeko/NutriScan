@@ -312,9 +312,10 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
         source: "auto",
       };
       // Upsert atomique grâce à la contrainte UNIQUE (user_id, recorded_at)
-      await supabase
+      void Promise.resolve(supabase
         .from("goals_history")
-        .upsert(todaySnap, { onConflict: "user_id,recorded_at" });
+        .upsert(todaySnap, { onConflict: "user_id,recorded_at" }))
+        .catch(() => undefined);
 
       // Live weekly plan: each local date gets its own routine/exception and respects historical snapshots.
       const budget = weeklyGoals(baseGoals, cycling, now, currentWeight, wk, snaps);
@@ -488,6 +489,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   // recorded_at provient de la date Health Connect → upsert sans doublons.
   useEffect(() => {
     if (!userId) return;
+    void fetchData();
     return startForegroundHealthSync(userId, autoSyncHealthData, fetchData);
   }, [userId, fetchData]);
 

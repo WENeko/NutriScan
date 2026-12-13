@@ -134,3 +134,20 @@ export async function captureMealPhoto(mealId: string, source: string): Promise<
   }
 }
 
+/** Lit les photos visibles en une fois, sans modifier l'URL cloud conservée dans le repas. */
+export async function getLocalMealPhotoUrls(mealIds: string[]): Promise<Record<string, string>> {
+  if (Capacitor.getPlatform() !== "android" || mealIds.length === 0) return {};
+  const photos: Record<string, string> = {};
+  try {
+    for (let offset = 0; offset < mealIds.length; offset += 200) {
+      const ids = mealIds.slice(offset, offset + 200);
+      const rows = await localDb.query<{ meal_id: string; mime_type: string; data_base64: string }>(
+        `SELECT meal_id, mime_type, data_base64 FROM local_media WHERE meal_id IN (${ids.map(() => "?").join(",")})`, ids);
+      for (const row of rows) photos[row.meal_id] = `data:${row.mime_type};base64,${row.data_base64}`;
+    }
+  } catch {
+    // L'URL distante reste le repli d'affichage.
+  }
+  return photos;
+}
+

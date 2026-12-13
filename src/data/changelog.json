@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-13-instant-local-startup",
+      "sections": [{ "title": "Stockage local", "items": ["L’accueil s’affiche immédiatement depuis le téléphone, sans attendre Santé Connect ; les ingrédients, cartes hebdomadaires et photos de repas utilisent aussi la copie locale quand elle est disponible."] }]
+    },
+    {
       "id": "2026-12-12-health-permissions-unified",
       "sections": [{ "title": "Réglages", "items": ["Autorisations Santé Connect, sources de données et envoi des repas réunis dans Santé & Activité connectée ; caméra, galerie et notifications restent dans les autorisations de l’appareil."] }]
     },

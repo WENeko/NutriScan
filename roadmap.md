@@ -1,5 +1,12 @@
 # Roadmap
 
+## Ouverture instantanée — demande actuelle
+- [x] Afficher immédiatement les données locales, sans attendre Santé Connect ni l’enregistrement de l’objectif du jour
+- [x] Accepter les résultats SQLite vides et lire les ingrédients, cartes hebdomadaires et TDEE en local
+- [x] Afficher les photos depuis `local_media` avec repli sur leur URL distante
+- [x] 53 tests ciblés, compilation et nouveautés validés
+- [ ] Vérifier le démarrage et les photos sur Android — nouvel APK et appareil nécessaires
+
 ## Notifications de pesée
 - [ ] Planifier les rappels Android et actualiser les autorisations ; tests ciblés
 - [ ] Vérifier la réception écran verrouillé et après redémarrage — nouvel APK et téléphone nécessaires

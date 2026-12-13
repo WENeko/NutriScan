@@ -3,7 +3,7 @@ import { localDb } from "./sqlite-client";
 import { SEED_COMPLETED_KEY } from "./seed-service";
 
 /** Phase 2 step 1: tables read SQLite-first. Others stay cloud-only. */
-export const LOCAL_READ_TABLES = new Set(["profiles", "meals", "body_composition", "custom_foods", "goals_history", "training_day_overrides", "water_logs"]);
+export const LOCAL_READ_TABLES = new Set(["profiles", "meals", "meal_items", "body_composition", "custom_foods", "goals_history", "training_day_overrides", "water_logs"]);
 export type Call = [string, ...any[]];
 const FILTERS = new Set(["eq", "neq", "in", "gt", "gte", "lt", "lte", "is"]);
 const SUPPORTED = new Set([...FILTERS, "select", "order", "limit", "range", "not", "single", "maybeSingle"]);
@@ -49,16 +49,27 @@ export function evaluate(rows: any[], calls: Call[]): { data: any; error: null }
     out = out.map((r) => Object.fromEntries(f.map((k) => [k, r[k] ?? null])));
   }
   const single = calls.find(([m]) => m === "single" || m === "maybeSingle")?.[0];
-  if (single === "single") return out.length === 1 ? { data: out[0], error: null } : undefined;
+  if (single === "single") return out.length <= 1 ? { data: out[0] ?? null, error: null } : undefined;
   if (single === "maybeSingle") return out.length > 1 ? undefined : { data: out[0] ?? null, error: null };
   return { data: out, error: null };
 }
 
-/** Undefined = not served locally; caller falls back to cloud. Empty results also fall back. */
+/** Undefined = unsupported or incomplete locally; empty SQLite results are authoritative after seeding. */
 export async function readLocal(table: string, calls: Call[]): Promise<{ data: any; error: null } | undefined> {
   try {
     if (!LOCAL_READ_TABLES.has(table)) return undefined;
-    const owner = calls.find(([m, c]) => m === "eq" && c === "user_id")?.[2];
+    let owner = calls.find(([m, c]) => m === "eq" && c === "user_id")?.[2];
+    if (!owner && table === "meal_items") {
+      const filter = calls.find(([m, c]) => (m === "eq" || m === "in") && c === "meal_id");
+      const ids = filter?.[0] === "in" && Array.isArray(filter[2]) ? filter[2].map(String) : filter?.[0] === "eq" ? [String(filter[2])] : [];
+      const uniqueIds = [...new Set(ids)];
+      if (!uniqueIds.length) return undefined;
+      const keys = uniqueIds.map((id) => JSON.stringify([id]));
+      const parents = await localDb.query<{ user_id: string }>(
+        `SELECT DISTINCT user_id, record_key FROM local_cloud_rows WHERE source_table = 'meals' AND record_key IN (${keys.map(() => "?").join(",")})`, keys);
+      if (parents.length !== uniqueIds.length || parents.some((row) => row.user_id !== parents[0].user_id)) return undefined;
+      owner = parents[0].user_id;
+    }
     if (!owner) return undefined;
     const localFlag = typeof localStorage !== "undefined" ? localStorage.getItem(`${SEED_COMPLETED_KEY}:${owner}`) : null;
     if (localFlag !== "true") {
@@ -69,8 +80,6 @@ export async function readLocal(table: string, calls: Call[]): Promise<{ data: a
 
     const raw = await localDb.query<{ data_json: string }>(
       "SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ?", [table, owner]);
-    const result = evaluate(raw.map((r) => JSON.parse(r.data_json)), calls);
-    if (!result || result.data == null || (Array.isArray(result.data) && result.data.length === 0)) return undefined;
-    return result;
+    return evaluate(raw.map((r) => JSON.parse(r.data_json)), calls);
   } catch { return undefined; }
 }

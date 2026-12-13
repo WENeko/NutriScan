@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
+import { getLocalMealPhotoUrls } from "@/services/local-db/local-media";
 import { toast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -211,6 +212,14 @@ const [searchQuery, setSearchQuery] = useState("");
   const [itemNamesByMeal, setItemNamesByMeal] = useState<Record<string, string>>({});
   // Full-screen image viewer
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [localPhotos, setLocalPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    const ids = meals.filter((meal) => meal.image_url).map((meal) => meal.id);
+    if (!ids.length) { setLocalPhotos({}); return; }
+    void getLocalMealPhotoUrls(ids).then((photos) => { if (active) setLocalPhotos(photos); });
+    return () => { active = false; };
+  }, [meals]);
   const [reevaluatingMeal, setReevaluatingMeal] = useState<Meal | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
@@ -865,6 +874,7 @@ const [searchQuery, setSearchQuery] = useState("");
   }
 
   const renderMealCard = (meal: Meal, idx: number) => {
+    const imageUrl = localPhotos[meal.id] || meal.image_url;
     const mealQualityInput = qualityInputFromMeal(
       meal,
       qualityRows.filter((item) => item.meal_id === meal.id)
@@ -882,12 +892,12 @@ const [searchQuery, setSearchQuery] = useState("");
         >
         <div className="w-full flex items-start gap-3">
           <div className="flex-shrink-0">
-            {meal.image_url ? (
+            {imageUrl ? (
               <img
-                src={meal.image_url}
+                src={imageUrl}
                 alt="Repas"
                 className="w-14 h-14 rounded-lg object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={(e) => { e.stopPropagation(); setLightboxUrl(meal.image_url); }}
+                onClick={(e) => { e.stopPropagation(); setLightboxUrl(imageUrl); }}
               />
             ) : (
               <div className="w-14 h-14 rounded-lg bg-muted flex items-center justify-center">
