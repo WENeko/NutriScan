@@ -13,6 +13,7 @@ import { useMicroCategories } from "@/hooks/useMicroCategories";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { stdFromPer100, per100FromStd, PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { analyzeMeal } from "@/services/mealAnalysisService";
+import IntakeRemindersSettings from "./IntakeRemindersSettings";
 
 interface CustomFood {
   id: string;
@@ -75,6 +76,7 @@ const emptyFood: Omit<CustomFood, "id"> = {
 
 const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
   const [foods, setFoods] = useState<CustomFood[]>([]);
+  const [reminderFood, setReminderFood] = useState<CustomFood | null>(null);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<CustomFood | null>(null);
   const [editingRecipeId, setEditingRecipeId] = useState<string | null>(null);
@@ -394,6 +396,8 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
     { id: "recipe", label: "Recette", icon: <ChefHat className="w-3.5 h-3.5" /> },
     { id: "supplement", label: "Compl.", icon: <Pill className="w-3.5 h-3.5" /> },
   ];
+
+  if (reminderFood) return <IntakeRemindersSettings userId={userId} initialName={reminderFood.name} foodId={reminderFood.id} onClose={() => setReminderFood(null)} />;
 
   if (creating) {
     return (
@@ -769,6 +773,7 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
                 </div>
               </div>
               <div className="flex gap-0.5 flex-shrink-0">
+                <button aria-label={`Créer un rappel pour ${food.name}`} onClick={() => setReminderFood(food)} className="p-1.5 rounded-lg hover:bg-accent"><Pill className="w-3.5 h-3.5 text-primary" /></button>
                 <button onClick={() => startEdit(food)} className="p-1.5 rounded-lg hover:bg-accent">
                   <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
                 </button>

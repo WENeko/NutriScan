@@ -1,5 +1,11 @@
 # Roadmap
 
+## Rappels de compléments et médicaments
+- [ ] Ajouter les prises multi-horaires avec dosage individuel, jours ciblés et sauvegarde locale
+- [ ] Planifier les notifications Android, pause/suppression et raccourci bibliothèque
+- [ ] Tests ciblés et vérification de l’interface
+- [ ] Valider réception et redémarrage sur téléphone — nouvel APK et appareil nécessaires
+
 ## Ouverture instantanée — demande actuelle
 - [x] Afficher immédiatement les données locales, sans attendre Santé Connect ni l’enregistrement de l’objectif du jour
 - [x] Accepter les résultats SQLite vides et lire les ingrédients, cartes hebdomadaires et TDEE en local

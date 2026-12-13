@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-13-intake-reminders",
+      "sections": [{ "title": "Rappels de prises", "items": ["Rappels locaux pour compléments et médicaments : plusieurs horaires, quantité et unité par prise, jours de la semaine, pause et suppression. Configuration dans les préférences ou depuis la bibliothèque ; notifications récurrentes sur Android."] }]
+    },
+    {
       "id": "2026-12-13-instant-local-startup",
       "sections": [{ "title": "Stockage local", "items": ["L’accueil s’affiche immédiatement depuis le téléphone, sans attendre Santé Connect ; les ingrédients, cartes hebdomadaires et photos de repas utilisent aussi la copie locale quand elle est disponible."] }]
     },
