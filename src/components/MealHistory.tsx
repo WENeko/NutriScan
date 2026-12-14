@@ -1021,10 +1021,7 @@ const [searchQuery, setSearchQuery] = useState("");
                             <React.Fragment key={action}>
                               {idx > 0 && <DropdownMenuSeparator />}
                               <DropdownMenuItem
-                                onSelect={(e) => {
-                                  e.preventDefault();
-                                  setTimeout(() => setPendingDeleteId(meal.id), 50);
-                                }}
+                                onSelect={() => setPendingDeleteId(meal.id)}
                                 className="text-destructive focus:text-destructive"
                               >
                                 <Trash2 className="w-4 h-4 mr-2" /> Supprimer
