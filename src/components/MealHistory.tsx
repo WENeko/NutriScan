@@ -238,7 +238,8 @@ const [searchQuery, setSearchQuery] = useState("");
   }, [meals]);
   const [reevaluatingMeal, setReevaluatingMeal] = useState<Meal | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-
+  const [deletedMealIds, setDeletedMealIds] = useState<Set<string>>(new Set());
+  
     // Prefetch ingredient names for all visible meals (search source)
   useEffect(() => {
     if (!searchable || meals.length === 0) return;
@@ -272,15 +273,16 @@ const [searchQuery, setSearchQuery] = useState("");
 
   // Filtered meals (by search) + grouping by temporal period
   const filteredMeals = useMemo(() => {
-    if (!searchQuery.trim()) return meals;
+    const list = deletedMealIds.size ? meals.filter((m) => !deletedMealIds.has(m.id)) : meals;
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase();
-    return meals.filter((m) => {
+    return list.filter((m) => {
       const name = (m.meal_name || "").toLowerCase();
       const date = format(new Date(m.timestamp), "EEEE d MMMM yyyy", { locale: fr }).toLowerCase();
       const items = itemNamesByMeal[m.id] || "";
       return name.includes(q) || date.includes(q) || items.includes(q);
     });
-  }, [meals, searchQuery, itemNamesByMeal]);
+  }, [meals, searchQuery, itemNamesByMeal, deletedMealIds]);
 
   const groups = useMemo(() => {
     if (!groupByPeriod) return null;
@@ -329,9 +331,9 @@ const [searchQuery, setSearchQuery] = useState("");
     }
   };
 
-
   const deleteMeal = async (mealId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    setDeletedMealIds((prev) => new Set(prev).add(mealId));
     try {
       const ts = meals.find((m) => m.id === mealId)?.timestamp;
       const { error } = await supabase.from("meals").delete().eq("id", mealId);
@@ -340,10 +342,14 @@ const [searchQuery, setSearchQuery] = useState("");
       toast({ title: "Repas supprimé" });
       onRefresh();
     } catch (error: any) {
+      setDeletedMealIds((prev) => {
+        const next = new Set(prev);
+        next.delete(mealId);
+        return next;
+      });
       toast({ title: "Erreur", description: error.message, variant: "destructive" });
     }
   };
-
 
   const toggleFavorite = async (mealId: string, current: boolean, e?: React.MouseEvent) => {
     e?.stopPropagation();
