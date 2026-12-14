@@ -334,10 +334,8 @@ const [searchQuery, setSearchQuery] = useState("");
     e?.stopPropagation();
     try {
       const ts = meals.find((m) => m.id === mealId)?.timestamp;
-      await supabase.from("meal_items").delete().eq("meal_id", mealId);
       const { error } = await supabase.from("meals").delete().eq("id", mealId);
       if (error) throw error;
-      // Retire aussi le NutritionRecord côté Santé Connect (non bloquant)
       void deleteMealFromHealthConnect(mealId, ts).catch(() => {});
       toast({ title: "Repas supprimé" });
       onRefresh();
@@ -1023,7 +1021,10 @@ const [searchQuery, setSearchQuery] = useState("");
                             <React.Fragment key={action}>
                               {idx > 0 && <DropdownMenuSeparator />}
                               <DropdownMenuItem
-                                onSelect={() => setPendingDeleteId(meal.id)}
+                                onSelect={(e) => {
+                                  e.preventDefault();
+                                  setTimeout(() => setPendingDeleteId(meal.id), 50);
+                                }}
                                 className="text-destructive focus:text-destructive"
                               >
                                 <Trash2 className="w-4 h-4 mr-2" /> Supprimer
