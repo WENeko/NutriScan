@@ -1,5 +1,6 @@
 import WeeklyCheckinCard from "@/components/WeeklyCheckinCard";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { App } from "@capacitor/app";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { startForegroundHealthSync } from "@/services/foregroundHealthSync";
 import { getPersonalizedMicroGoals, getMicroInfo, getCustomMicroInfo, type UserProfile } from "@/lib/micro-goals";
@@ -483,8 +484,17 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     const refresh = () => { void fetchData(); };
     window.addEventListener("nutriscan:quality-profile", refresh);
     window.addEventListener("nutriscan:local-refreshed", refresh);
-    return () => { window.removeEventListener("nutriscan:quality-profile", refresh); window.removeEventListener("nutriscan:local-refreshed", refresh); };
+    const onVisible = () => { if (document.visibilityState === "visible") void fetchData(); };
+    document.addEventListener("visibilitychange", onVisible);
+    const appListener = App.addListener("appStateChange", (state) => { if (state.isActive) void fetchData(); });
+    return () => {
+      window.removeEventListener("nutriscan:quality-profile", refresh);
+      window.removeEventListener("nutriscan:local-refreshed", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      void appListener.then((h) => h.remove()).catch(() => {});
+    };
   }, [fetchData]);
+
 
   // Synchronisation Health Connect silencieuse à l'ouverture et à la reprise.
   // recorded_at provient de la date Health Connect → upsert sans doublons.
