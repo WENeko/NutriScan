@@ -51,11 +51,7 @@ export function startForegroundHealthSync(
   let disposed = false;
   let running: Promise<void> | undefined;
   const run = () => {
-    if (disposed) return;
-    // 1. Rafraîchissement immédiat de l'écran et déclenchement du pull des repas du widget
-    void refresh();
-    if (running) return;
-    // 2. Synchronisation Santé Connect en tâche de fond sans bloquer l'interface
+    if (disposed || running) return;
     running = (async () => {
       try { await sync(userId); }
       catch (error) { console.warn("[health] foreground import failed", error); }
