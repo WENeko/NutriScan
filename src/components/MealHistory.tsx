@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { format, isToday, isYesterday, isThisWeek, isThisMonth, isThisYear, startOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical } from "lucide-react";
@@ -41,6 +41,7 @@ import { buildStdNutrients, hydrateMealItem } from "@/utils/nutrients-helpers";
 import { MACRO_COLORS } from "@/lib/macro-colors";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import { resyncMealToHealthConnect, deleteMealFromHealthConnect, writeMealToHealthConnect } from "@/services/nutritionWriter";
+import { resolveMealQuality } from "@/utils/iqm-snapshot";
 import { buildMealTargets, currentSlotId, type MealTargetSettings, type MealTargetTotals } from "@/utils/meal-targets";
 import {
   normalizeWorkoutContext,
@@ -167,10 +168,11 @@ const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRe
   const [editContext, setEditContext] = useState<WorkoutContext>("none");
   const [editContextChosen, setEditContextChosen] = useState(false);
   const [qualityRows, setQualityRows] = useState<Record<string, unknown>[]>([]);
+  const [qualityReady, setQualityReady] = useState(false);
   useEffect(() => {
     let active = true;
-    setQualityRows([]);
-    if (!meals.length) return;
+    setQualityReady(false);
+    if (!meals.length) { setQualityRows([]); return; }
 
     const ids = meals.map((meal) => meal.id);
     const CHUNK_SIZE = 50;
@@ -190,12 +192,26 @@ const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRe
       if (!active) return;
       const allRows = results.flatMap((res) => res.data ?? []);
       setQualityRows(allRows);
+      setQualityReady(!results.some((res) => res.error));
     });
 
     return () => {
       active = false;
     };
   }, [meals]);
+  const mealQualities = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveMealQuality>>();
+    for (const meal of meals) map.set(meal.id, resolveMealQuality(meal as any, qualityRows.filter((i) => i.meal_id === meal.id), sportPreset, qualityReady));
+    return map;
+  }, [meals, qualityRows, sportPreset, qualityReady]);
+  const savedSnapshots = useRef(new Set<string>());
+  useEffect(() => {
+    for (const [id, q] of mealQualities) {
+      if (!q.persist || savedSnapshots.current.has(q.persist.fp + id)) continue;
+      savedSnapshots.current.add(q.persist.fp + id);
+      void Promise.resolve(supabase.from("meals").update({ iqm_snapshot: q.persist } as any).eq("id", id)).catch(() => undefined);
+    }
+  }, [mealQualities]);
   const [editDistance, setEditDistance] = useState<number | null>(null);
   const [loadingEdit, setLoadingEdit] = useState(false);
   // Expand (read-only) ingredient list state
@@ -879,7 +895,7 @@ const [searchQuery, setSearchQuery] = useState("");
       meal,
       qualityRows.filter((item) => item.meal_id === meal.id)
     );
-    const mealQuality = calculateMealQuality(mealQualityInput, sportPreset);
+    const mealQuality = mealQualities.get(meal.id)?.result ?? calculateMealQuality(mealQualityInput, sportPreset);
 
     return (
       <div key={meal.id} style={{ animationDelay: `${idx * 40}ms` }}>

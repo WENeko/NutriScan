@@ -482,7 +482,8 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   useEffect(() => {
     const refresh = () => { void fetchData(); };
     window.addEventListener("nutriscan:quality-profile", refresh);
-    return () => window.removeEventListener("nutriscan:quality-profile", refresh);
+    window.addEventListener("nutriscan:local-refreshed", refresh);
+    return () => { window.removeEventListener("nutriscan:quality-profile", refresh); window.removeEventListener("nutriscan:local-refreshed", refresh); };
   }, [fetchData]);
 
   // Synchronisation Health Connect silencieuse à l'ouverture et à la reprise.

@@ -281,6 +281,7 @@ export type Database = {
           created_at: string
           id: string
           image_url: string | null
+          iqm_snapshot: Json | null
           is_confirmed: boolean
           is_favorite: boolean
           meal_name: string | null
@@ -306,6 +307,7 @@ export type Database = {
           created_at?: string
           id?: string
           image_url?: string | null
+          iqm_snapshot?: Json | null
           is_confirmed?: boolean
           is_favorite?: boolean
           meal_name?: string | null
@@ -330,6 +332,7 @@ export type Database = {
           created_at?: string
           id?: string
           image_url?: string | null
+          iqm_snapshot?: Json | null
           is_confirmed?: boolean
           is_favorite?: boolean
           meal_name?: string | null

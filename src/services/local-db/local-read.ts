@@ -3,7 +3,10 @@ import { localDb } from "./sqlite-client";
 import { SEED_COMPLETED_KEY } from "./seed-service";
 
 /** Phase 2 step 1: tables read SQLite-first. Others stay cloud-only. */
-export const LOCAL_READ_TABLES = new Set(["profiles", "body_composition", "custom_foods", "goals_history", "training_day_overrides", "water_logs"]);
+export const LOCAL_READ_TABLES = new Set(["profiles", "meals", "meal_items", "body_composition", "custom_foods", "goals_history", "training_day_overrides", "water_logs"]);
+/** Tables written outside the app (home-screen widget): shown locally, then refreshed from the cloud in background. */
+export const BACKGROUND_REFRESH_TABLES = new Set(["meals", "meal_items"]);
+export const LOCAL_REFRESHED_EVENT = "nutriscan:local-refreshed";
 export type Call = [string, ...any[]];
 const FILTERS = new Set(["eq", "neq", "in", "gt", "gte", "lt", "lte", "is"]);
 const SUPPORTED = new Set([...FILTERS, "select", "order", "limit", "range", "not", "single", "maybeSingle"]);

@@ -1,0 +1,2 @@
+ALTER TABLE public.meals ADD COLUMN IF NOT EXISTS iqm_snapshot jsonb;
+COMMENT ON COLUMN public.meals.iqm_snapshot IS 'Stored IQM result with input fingerprint; reused while inputs are unchanged to keep scores stable.';

@@ -1,6 +1,9 @@
 import { supabase as client } from "@/integrations/supabase/client";
 import { Capacitor } from "@capacitor/core";
-import { readLocal as defaultReadLocal, type Call } from "./local-read";
+import { readLocal as defaultReadLocal, BACKGROUND_REFRESH_TABLES, LOCAL_REFRESHED_EVENT, type Call } from "./local-read";
+
+/** Signature of returned rows, used to notice cloud-only changes (widget entries, other devices). */
+const rowsSignature = (data: any) => JSON.stringify((Array.isArray(data) ? data : data ? [data] : []).map((r: any) => [r.id ?? r.meal_id, r.updated_at ?? null]).sort());
 import { mirrorRows, MIRRORED_TABLES, markMirrorFailure } from "./shadow-write";
 
 const mutations = new Set(["insert", "upsert", "update", "delete"]);
@@ -31,7 +34,20 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                 if (!operation) {
                   // Phase 2: SQLite first, cloud fallback with background self-heal of full rows.
                   const local = await readLocal(table, calls);
-                  if (local) return local;
+                  if (local) {
+                    if (BACKGROUND_REFRESH_TABLES.has(table)) {
+                      // Instant local display; non-blocking cloud pull mirrors new rows and asks screens to refresh once.
+                      void Promise.resolve(query).then(async (response: any) => {
+                        if (response?.error || !response?.data || rowsSignature(response.data) === rowsSignature(local.data)) return;
+                        const sel = calls.find(([m]) => m === "select")?.[1];
+                        if (sel === undefined || sel === "*") {
+                          await mirror(table, "save", Array.isArray(response.data) ? response.data : [response.data]);
+                          if (typeof window !== "undefined") window.dispatchEvent(new Event(LOCAL_REFRESHED_EVENT));
+                        }
+                      }).catch(() => undefined);
+                    }
+                    return local;
+                  }
                   const response = await query;
                   const sel = calls.find(([m]) => m === "select")?.[1];
                   if (!response.error && response.data && (sel === undefined || sel === "*")) {
