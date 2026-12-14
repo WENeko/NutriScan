@@ -59,10 +59,15 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                 // Obtain the actual persisted rows, including server IDs/defaults; never mirror input guesses.
                 const response = await (operation && selection === undefined ? query.select("*") : query);
                 if (operation && !response.error) {
-                  const rows = Array.isArray(response.data) ? response.data : response.data ? [response.data] : [];
+                  let rows = Array.isArray(response.data) ? response.data : response.data ? [response.data] : [];
+                  if (rows.length === 0 && operation === "delete") {
+                    const idCall = calls.find(([m, col]) => m === "eq" && col === "id");
+                    if (idCall?.[2]) rows = [{ id: idCall[2] }];
+                  }
                   try { await mirror(table, operation === "delete" ? "delete" : "save", rows); }
                   catch { await markMirrorFailure(); }
                 }
+
                 // Unselected mutations historically return null. Keep that public contract.
                 if (operation && selection === undefined) return { ...response, data: null };
                 if (operation && selection && selection !== "*" && response.data) {
