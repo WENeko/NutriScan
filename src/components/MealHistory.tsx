@@ -150,11 +150,13 @@ interface MealHistoryProps {
   searchable?: boolean;
   sportPreset?: UserPreset;
   mealTargets?: { settings: MealTargetSettings; goals: MealTargetTotals; now: Date };
+  onDeleteMeal?: (mealId: string) => void;
 }
+
 
 type AddMode = "text" | "barcode";
 
-const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy", mealTargets }) => {
+const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, onDeleteMeal, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy", mealTargets }) => {
   const [quickActions] = useMealQuickActions();
   const menuActions = MEAL_ACTIONS.map((a) => a.value).filter((a) => !quickActions.includes(a));
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
@@ -334,6 +336,7 @@ const [searchQuery, setSearchQuery] = useState("");
   const deleteMeal = async (mealId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
     setDeletedMealIds((prev) => new Set(prev).add(mealId));
+    onDeleteMeal?.(mealId);
     try {
       const ts = meals.find((m) => m.id === mealId)?.timestamp;
       const { error } = await supabase.from("meals").delete().eq("id", mealId);
