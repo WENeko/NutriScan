@@ -625,6 +625,23 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     }, [showDataSources, showFavorites, activeTab]),
   );
 
+  const handleMealDeleted = useCallback((mealId: string) => {
+    setTodayMeals((prev) => {
+      const removed = prev.find((m) => m.id === mealId);
+      if (removed) {
+        setTodayTotals((tot) => ({
+          calories: Math.max(0, tot.calories - Number(removed.total_calories || 0)),
+          proteins: Math.max(0, tot.proteins - Number(removed.total_proteins || 0)),
+          carbs: Math.max(0, tot.carbs - Number(removed.total_carbs || 0)),
+          fats: Math.max(0, tot.fats - Number(removed.total_fats || 0)),
+        }));
+      }
+      return prev.filter((m) => m.id !== mealId);
+    });
+    setAllMeals((prev) => prev.filter((m) => m.id !== mealId));
+    setFavoriteMeals((prev) => prev.filter((m) => m.id !== mealId));
+  }, []);
+  
   const handleLogout = async () => {
     await supabase.auth.signOut();
   };
@@ -1026,7 +1043,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h2 className="font-display font-semibold text-base">Repas du jour</h2>
                 </div>
-                <MealHistory sportPreset={sportPreset} meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} microGoals={microGoals} customDefs={customNutrients} mealTargets={{ settings: mealTargetSettings, goals, now: mealTargetNow }} />
+                <MealHistory sportPreset={sportPreset} meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} onDeleteMeal={handleMealDeleted} microGoals={microGoals} customDefs={customNutrients} mealTargets={{ settings: mealTargetSettings, goals, now: mealTargetNow }} />
               </section>
               </DashboardWidget>
             )}
@@ -1077,7 +1094,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                   </div>
                 )}
                 {showFavorites && !reorderFavorites && (
-                  <MealHistory sportPreset={sportPreset} meals={favoriteMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} microGoals={microGoals} customDefs={customNutrients} />
+                  <MealHistory sportPreset={sportPreset} meals={favoriteMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} onDeleteMeal={handleMealDeleted} microGoals={microGoals} customDefs={customNutrients} />
                 )}
               </section>
               </DashboardWidget>
@@ -1088,7 +1105,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
             <section className="animate-fade-up" style={{ animationDelay: "250ms" }}>
               <details className="group">
               <summary className="list-none cursor-pointer flex items-center justify-between font-display font-semibold text-base mb-3">Jours précédents<ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" /></summary>
-              <MealHistory sportPreset={sportPreset} meals={allMeals.filter((m) => !isToday(new Date(m.timestamp)))} userId={userId} onSelect={() => {}} onRefresh={fetchData} microGoals={microGoals} customDefs={customNutrients} groupByPeriod searchable />
+              <MealHistory sportPreset={sportPreset} meals={allMeals.filter((m) => !isToday(new Date(m.timestamp)))} userId={userId} onSelect={() => {}} onRefresh={fetchData} onDeleteMeal={handleMealDeleted} microGoals={microGoals} customDefs={customNutrients} groupByPeriod searchable />
               </details>
             </section>
             </DashboardWidget>
