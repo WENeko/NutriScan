@@ -12,6 +12,10 @@ import android.os.IBinder
 import com.nutriscan.app.R
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONArray
+import java.util.UUID
 
 /**
  * Enregistrement d'un favori depuis le widget.
@@ -100,6 +104,10 @@ class QuickLogService : Service() {
       try {
         val (code, body) = WidgetAuthRefresher.post(url, payload, auth)
         if (code in 200..299) {
+          val newMealId = runCatching { JSONObject(body ?: "{}").optString("meal_id") }.getOrNull()
+          if (!newMealId.isNullOrBlank()) {
+            runCatching { writeToLocalDb(app, mealId, newMealId) }
+          }
           applyTotals(app, body)
           runCatching { writeToHealthConnect(app, body) }
           return null
@@ -244,4 +252,88 @@ class QuickLogService : Service() {
     cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
     return start to fmt.format(cal.time)
   }
+  
+    /**
+   * Écrit le repas et ses ingrédients directement dans SQLite local (nutriscan_local.db)
+   * pour un affichage instantané dès l'ouverture de l'application.
+   */
+  private fun writeToLocalDb(app: Context, favoriteMealId: String, newMealId: String) {
+    try {
+      val dbFile = app.getDatabasePath("nutriscan_local.db")
+      if (!dbFile.exists()) return
+      val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null).apply {
+        enableWriteAheadLogging()
+      }
+      try {
+        val favKey = JSONArray().put(favoriteMealId).toString()
+        var userId: String? = null
+        var mealJsonStr: String? = null
+
+        db.rawQuery(
+          "SELECT user_id, data_json FROM local_cloud_rows WHERE source_table = 'meals' AND record_key = ?",
+          arrayOf(favKey)
+        ).use { cursor ->
+          if (cursor.moveToFirst()) {
+            userId = cursor.getString(0)
+            mealJsonStr = cursor.getString(1)
+          }
+        }
+
+        if (userId == null || mealJsonStr == null) return
+
+        val nowIso = java.time.Instant.now().toString()
+        val newMealObj = JSONObject(mealJsonStr)
+        newMealObj.put("id", newMealId)
+        newMealObj.put("timestamp", nowIso)
+        newMealObj.put("parent_meal_id", favoriteMealId)
+        newMealObj.put("is_favorite", false)
+        newMealObj.put("source", "widget")
+        newMealObj.put("created_at", nowIso)
+        newMealObj.put("updated_at", nowIso)
+
+        val newMealKey = JSONArray().put(newMealId).toString()
+        val cvMeal = ContentValues().apply {
+          put("source_table", "meals")
+          put("record_key", newMealKey)
+          put("user_id", userId)
+          putNull("parent_id")
+          put("data_json", newMealObj.toString())
+        }
+
+        db.beginTransaction()
+        try {
+          db.insertWithOnConflict("local_cloud_rows", null, cvMeal, SQLiteDatabase.CONFLICT_REPLACE)
+
+          db.rawQuery(
+            "SELECT data_json FROM local_cloud_rows WHERE source_table = 'meal_items' AND parent_id = ?",
+            arrayOf(favoriteMealId)
+          ).use { cursor ->
+            while (cursor.moveToNext()) {
+              val itemJsonStr = cursor.getString(0)
+              val newItemId = UUID.randomUUID().toString()
+              val itemObj = JSONObject(itemJsonStr)
+              itemObj.put("id", newItemId)
+              itemObj.put("meal_id", newMealId)
+              val cvItem = ContentValues().apply {
+                put("source_table", "meal_items")
+                put("record_key", JSONArray().put(newItemId).toString())
+                put("user_id", userId)
+                put("parent_id", newMealId)
+                put("data_json", itemObj.toString())
+              }
+              db.insertWithOnConflict("local_cloud_rows", null, cvItem, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+          }
+          db.setTransactionSuccessful()
+        } finally {
+          db.endTransaction()
+        }
+      } finally {
+        db.close()
+      }
+    } catch (t: Throwable) {
+      // Échec silencieux : le pull de synchronisation habituel prend le relais
+    }
+  }
+  
 }
