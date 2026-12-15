@@ -51,7 +51,6 @@ console.log("[MealInput] VITE_PERSONAL_SUPABASE_ANON_KEY:", PERSONAL_SUPABASE_AN
 //  console.warn("[MealInput] ⚠️ Client Supabase Perso non initialisé - vérifiez le .env");
 //}
 
-interface MealItem {
 interface MealItem extends MicroNutrientFields {
   name: string;
   quantity: string;
@@ -459,7 +458,6 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     setProgressAttempt(1);
     try {
       const base64 = await compressImageForAI(file);
-      });
 
       const { data: customFoods } = await supabaseLovable
         .from("custom_foods")
@@ -784,8 +782,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         carbsDensity: cf.carbs_per_100g / 100,
         fatsDensity: cf.fats_per_100g / 100,
         isCustom: true, isCooked: manualIsCooked,
-        fiber, sugar, saturated_fat, omega3_mg, sodium_mg, potassium_mg, magnesium_mg, calcium_mg,
-        iron_mg, zinc_mg, vitamin_b_mg, vitamin_b9_mcg, vitamin_b12_mcg, vitamin_c_mg, vitamin_d_mcg, vitamin_e_mg,
+        ...standardMicros,
         ...(Object.keys(customExtras).length ? { customExtras } : {}),
       }]);
       toast({ title: `${cf.name} ajouté`, description: `Portion : ${weight}g${manualIsCooked ? " (cuit)" : ""}` });
@@ -891,8 +888,6 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           proteins: safeNutrient(item.proteins),
           carbs: safeNutrient(item.carbs),
           fats: safeNutrient(item.fats),
-          fiber: knownNutrient(item.fiber),
-          sugar: knownNutrient(item.sugar),
           ...extractStandardMicros(item),
           quantity: parseFloat(item.quantity?.replace("g", "") || "100") || 100,
           unit_count: item.unitCount || null,
