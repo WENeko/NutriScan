@@ -8,6 +8,8 @@
  */
 
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
+import { writeMirrorRows, markMirrorFailure } from "@/services/local-db/shadow-write";
+import { supabase as cloudClient } from "@/integrations/supabase/client";
 import { appLogger } from "./appLogger";
 import {
   buildStdNutrients,
@@ -162,35 +164,61 @@ export function isPersonalDbEnabled() {
 // Main write (Lovable Cloud only)
 // ------------------------------------------------------------------
 export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMealParams) => {
-  appLogger.info("MealSave", "Démarrage sauvegarde", {
+  appLogger.info("MealSave", "Démarrage sauvegarde local-first", {
     userId,
     name: mealData.meal_name,
     items: items?.length || 0,
   });
 
-  const mealRow = buildMealRow(mealData, userId);
-  const { data: primaryMeal, error: primaryErr } = await supabase
-    .from("meals").insert([mealRow]).select().single();
-  if (primaryErr) {
-    appLogger.error("MealSave", "Echec insert", primaryErr);
-    throw primaryErr;
-  }
+  const mealId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const baseMeal = buildMealRow(mealData, userId);
+  const localMeal = {
+    id: mealId,
+    ...baseMeal,
+    is_favorite: false,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
 
   const customDefs = items?.length ? await loadCustomNutrientDefs(userId) : [];
-  const itemRows = items?.length ? buildItemRows(items, primaryMeal.id, customDefs) : [];
-  if (itemRows.length > 0) {
-    const { error: itemsErr } = await supabase.from("meal_items").insert(itemRows);
-    if (itemsErr) {
-      appLogger.error("MealSave", "Echec insert items", itemsErr);
-      throw new Error(`meal_items: ${itemsErr.message}`);
-    }
-  }
-  appLogger.info("MealSave", "OK", { mealId: primaryMeal.id });
+  const itemRows = items?.length
+    ? buildItemRows(items, mealId, customDefs).map((it) => ({
+        id: crypto.randomUUID(),
+        created_at: nowIso,
+        ...it,
+      }))
+    : [];
 
-  // Écriture vers Health Connect (Android natif) — non bloquant
-  void writeMealToHealthConnect(primaryMeal.id, mealData, items).catch(() => {});
-  
-  // Double écriture locale SQLite — non bloquant
-  
-  return { lovable: primaryMeal, personal: null as PersoBridgeResult | null };
+  // 1. Écriture immédiate dans SQLite local (< 10 ms)
+  try {
+    await writeMirrorRows("meals", "save", [localMeal], userId);
+    if (itemRows.length > 0) {
+      await writeMirrorRows("meal_items", "save", itemRows, userId);
+    }
+  } catch (err) {
+    appLogger.error("MealSave", "Echec écriture SQLite locale", err);
+    await markMirrorFailure();
+  }
+
+  // 2. Flux Cloud et Health Connect en tâche de fond complètement découplée
+  void (async () => {
+    try {
+      const { error: mErr } = await cloudClient.from("meals").insert([localMeal]);
+      if (mErr) throw mErr;
+      if (itemRows.length > 0) {
+        const { error: iErr } = await cloudClient.from("meal_items").insert(itemRows);
+        if (iErr) throw iErr;
+      }
+      appLogger.info("MealSave", "Cloud sync OK", { mealId });
+    } catch (e) {
+      appLogger.warn("MealSave", "Echec sync cloud, synchronisation ultérieure", e);
+      await markMirrorFailure();
+    }
+  })();
+
+  void writeMealToHealthConnect(mealId, mealData, items).catch(() => {});
+
+  return { lovable: localMeal, personal: null as PersoBridgeResult | null };
 };
+
