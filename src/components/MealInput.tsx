@@ -31,6 +31,7 @@ import { resolveCloudChoice } from "@/services/hybrid/cloudHybridService";
 import { observedNutrient, safeNutrient } from "@/utils/nutrient-value";
 import { enqueueMeal, listQueuedMeals, removeQueuedMeal, type QueuedMeal } from "@/lib/offlineMealQueue";
 import { useOfflineMealResume } from "@/hooks/useOfflineMealResume";
+import { NUTRIENTS_STD_LIST, type MicroNutrientFields } from "@/utils/nutrition-logic";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -51,6 +52,7 @@ console.log("[MealInput] VITE_PERSONAL_SUPABASE_ANON_KEY:", PERSONAL_SUPABASE_AN
 //}
 
 interface MealItem {
+interface MealItem extends MicroNutrientFields {
   name: string;
   quantity: string;
   calories: number;
@@ -63,22 +65,6 @@ interface MealItem {
   isCustom?: boolean;
   nutritionSource?: string;
   microSources?: Record<string, string>;
-  fiber?: number;
-  sugar?: number;
-  saturated_fat?: number;
-  omega3_mg?: number;
-  sodium_mg?: number;
-  potassium_mg?: number;
-  magnesium_mg?: number;
-  calcium_mg?: number;
-  iron_mg?: number;
-  zinc_mg?: number;
-  vitamin_b_mg?: number;
-  vitamin_b9_mcg?: number;
-  vitamin_b12_mcg?: number;
-  vitamin_c_mg?: number;
-  vitamin_d_mcg?: number;
-  vitamin_e_mg?: number;
   unitCount?: number;
   unitWeightG?: number;
   unitLabel?: string;
@@ -87,7 +73,9 @@ interface MealItem {
   customExtras?: Record<string, number>;
   /** Alternatives proposées quand l'identité de l'aliment est incertaine (hybride cloud). */
   choices?: string[];
+  [key: string]: unknown;
 }
+
 
 const knownNutrient = observedNutrient;
 const scaledNutrient = (value: unknown, factor: number) => { const n = knownNutrient(value); return n === undefined ? undefined : Math.round(n * factor * 10) / 10; };
@@ -99,34 +87,47 @@ const getItemWeight = (item: MealItem) => {
   return parseFloat((item.quantity || "").replace("g", "")) || 0;
 };
 
+/** Extrait dynamiquement tous les micronutriments standards depuis un objet quelconque */
+const extractStandardMicros = (source: Record<string, any>): Record<string, number | undefined> => {
+  const result: Record<string, number | undefined> = {};
+  for (const { key } of NUTRIENTS_STD_LIST) {
+    result[key] = knownNutrient(source[key]);
+  }
+  return result;
+};
+
+/** Extrait dynamiquement les micronutriments d'un aliment personnalisé selon son poids */
+const extractCustomFoodMicros = (cf: Record<string, any>, weight: number): Record<string, number | undefined> => {
+  const cfStd = (cf.nutrients_std || {}) as Record<string, number>;
+  const factor = weight / 100;
+  const result: Record<string, number | undefined> = {};
+  for (const { key } of NUTRIENTS_STD_LIST) {
+    const colName = `${key}_per_100g`;
+    result[key] = scaledNutrient(cf[colName] ?? cf[key] ?? cfStd[key], factor);
+  }
+  return result;
+};
+
 const scaleItemToWeight = (item: MealItem, newWeight: number, overrides: Partial<MealItem> = {}): MealItem => {
   const currentWeight = getItemWeight(item);
   const factor = currentWeight > 0 ? newWeight / currentWeight : 1;
 
+  const scaledMicros: Record<string, number | undefined> = {};
+  for (const { key } of NUTRIENTS_STD_LIST) {
+    if (item[key] !== undefined) {
+      scaledMicros[key] = scaledNutrient(item[key], factor);
+    }
+  }
+
   return {
     ...item,
+    ...scaledMicros,
     ...overrides,
     quantity: `${newWeight}g`,
     calories: Math.round(item.calories * factor),
     proteins: roundNutrient(item.proteins * factor),
     carbs: roundNutrient(item.carbs * factor),
     fats: roundNutrient(item.fats * factor),
-    fiber: scaledNutrient(item.fiber, factor),
-    sugar: scaledNutrient(item.sugar, factor),
-    saturated_fat: scaledNutrient(item.saturated_fat, factor),
-    omega3_mg: scaledNutrient(item.omega3_mg, factor),
-    sodium_mg: scaledNutrient(item.sodium_mg, factor),
-    potassium_mg: scaledNutrient(item.potassium_mg, factor),
-    magnesium_mg: scaledNutrient(item.magnesium_mg, factor),
-    calcium_mg: scaledNutrient(item.calcium_mg, factor),
-    iron_mg: scaledNutrient(item.iron_mg, factor),
-    zinc_mg: scaledNutrient(item.zinc_mg, factor),
-    vitamin_b_mg: scaledNutrient(item.vitamin_b_mg, factor),
-    vitamin_b9_mcg: scaledNutrient(item.vitamin_b9_mcg, factor),
-    vitamin_b12_mcg: scaledNutrient(item.vitamin_b12_mcg, factor),
-    vitamin_c_mg: scaledNutrient(item.vitamin_c_mg, factor),
-    vitamin_d_mcg: scaledNutrient(item.vitamin_d_mcg, factor),
-    vitamin_e_mg: scaledNutrient(item.vitamin_e_mg, factor),
     customExtras: item.customExtras
       ? Object.fromEntries(Object.entries(item.customExtras).map(([k, v]) => [k, roundNutrient(v * factor)]))
       : undefined,
@@ -585,23 +586,11 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       let carbs = Number(item.carbs) || 0;
       let fats = Number(item.fats) || 0;
       let calories = Number(item.calories) || Math.round(proteins * 4 + carbs * 4 + fats * 9);
-      let fiber = knownNutrient(item.fiber);
-      let sugar = knownNutrient(item.sugar);
-      let saturated_fat = knownNutrient(item.saturated_fat);
-      let omega3_mg = knownNutrient(item.omega3_mg);
-      let sodium_mg = knownNutrient(item.sodium_mg);
-      let potassium_mg = knownNutrient(item.potassium_mg);
-      let magnesium_mg = knownNutrient(item.magnesium_mg);
-      let calcium_mg = knownNutrient(item.calcium_mg);
-      let iron_mg = knownNutrient(item.iron_mg);
-      let zinc_mg = knownNutrient(item.zinc_mg);
-      let vitamin_b_mg = knownNutrient(item.vitamin_b_mg);
-      let vitamin_b9_mcg = knownNutrient(item.vitamin_b9_mcg);
-      let vitamin_b12_mcg = knownNutrient(item.vitamin_b12_mcg);
-      let vitamin_c_mg = knownNutrient(item.vitamin_c_mg);
-      let vitamin_d_mcg = knownNutrient(item.vitamin_d_mcg);
-      let vitamin_e_mg = knownNutrient(item.vitamin_e_mg);
       let isCustom = false;
+      const standardMicros = customMatch
+        ? extractCustomFoodMicros(customMatch, weight)
+        : extractStandardMicros(item);
+      
 
       if (customMatch) {
         proteins = roundNutrient((Number(customMatch.proteins_per_100g) || 0) * weight / 100);
@@ -610,23 +599,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         calories = Math.round((Number(customMatch.calories_per_100g) || 0) * weight / 100);
         const cmStd = (customMatch.nutrients_std || {}) as Record<string, number>;
         const cmCol = (col: string, key: string) =>
-          scaledNutrient(customMatch[col] ?? cmStd[key], weight / 100);
-        fiber = cmCol("fiber_per_100g", "fiber");
-        sugar = cmCol("sugar_per_100g", "sugar");
-        saturated_fat = cmCol("saturated_fat_per_100g", "saturated_fat");
-        omega3_mg = cmCol("omega3_mg_per_100g", "omega3_mg");
-        sodium_mg = cmCol("sodium_mg_per_100g", "sodium_mg");
-        potassium_mg = cmCol("potassium_mg_per_100g", "potassium_mg");
-        magnesium_mg = cmCol("magnesium_mg_per_100g", "magnesium_mg");
-        calcium_mg = cmCol("calcium_mg_per_100g", "calcium_mg");
-        iron_mg = cmCol("iron_mg_per_100g", "iron_mg");
-        zinc_mg = cmCol("zinc_mg_per_100g", "zinc_mg");
-        vitamin_b_mg = cmCol("vitamin_b_per_100g", "vitamin_b_mg");
-        vitamin_b9_mcg = cmCol("vitamin_b9_mcg_per_100g", "vitamin_b9_mcg");
-        vitamin_b12_mcg = cmCol("vitamin_b12_mcg_per_100g", "vitamin_b12_mcg");
-        vitamin_c_mg = cmCol("vitamin_c_per_100g", "vitamin_c_mg");
-        vitamin_d_mcg = cmCol("vitamin_d_per_100g", "vitamin_d_mcg");
-        vitamin_e_mg = cmCol("vitamin_e_per_100g", "vitamin_e_mg");
+          scaledNutrient(customMatch[col] ?? cmStd[key], weight / 100);  
         isCustom = true;
       }
 
@@ -655,8 +628,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         ...(cloudHybrid ? { nutritionSource: item.source } : {}),
         ...(cloudHybrid && item.micro_sources ? { microSources: item.micro_sources as Record<string, string> } : {}),
         ...(Array.isArray(item.choices) && item.choices.length ? { choices: item.choices.map(String) } : {}),
-        fiber, sugar, saturated_fat, omega3_mg, sodium_mg, potassium_mg, magnesium_mg, calcium_mg,
-        iron_mg, zinc_mg, vitamin_b_mg, vitamin_b9_mcg, vitamin_b12_mcg, vitamin_c_mg, vitamin_d_mcg, vitamin_e_mg,
+        ...standardMicros,
         ...(Object.keys(customExtras).length ? { customExtras } : {}),
         ...(unitCount && unitWeightG ? { unitCount, unitWeightG, unitLabel: unitLabel || "unité" } : {}),
       };
@@ -682,22 +654,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       protDensity: proteins / weight,
       carbsDensity: carbs / weight,
       fatsDensity: fats / weight,
-      fiber: knownNutrient(product.fiber),
-      sugar: knownNutrient(product.sugar),
-      saturated_fat: knownNutrient(product.saturated_fat),
-      omega3_mg: knownNutrient(product.omega3_mg),
-      sodium_mg: knownNutrient(product.sodium_mg),
-      potassium_mg: knownNutrient(product.potassium_mg),
-      magnesium_mg: knownNutrient(product.magnesium_mg),
-      calcium_mg: knownNutrient(product.calcium_mg),
-      iron_mg: knownNutrient(product.iron_mg),
-      zinc_mg: knownNutrient(product.zinc_mg),
-      vitamin_b_mg: knownNutrient(product.vitamin_b_mg),
-      vitamin_b9_mcg: knownNutrient(product.vitamin_b9_mcg),
-      vitamin_b12_mcg: knownNutrient(product.vitamin_b12_mcg),
-      vitamin_c_mg: knownNutrient(product.vitamin_c_mg),
-      vitamin_d_mcg: knownNutrient(product.vitamin_d_mcg),
-      vitamin_e_mg: knownNutrient(product.vitamin_e_mg),
+      ...extractStandardMicros(product),
     }]);
   };
 
@@ -812,22 +769,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       const cfStd = (cf.nutrients_std || {}) as Record<string, number>;
       const cfCol = (col: string, key: string) =>
         scaledNutrient(cf[col] ?? cfStd[key], nutrientWeight / 100);
-      const fiber = cfCol("fiber_per_100g", "fiber");
-      const sugar = cfCol("sugar_per_100g", "sugar");
-      const saturated_fat = cfCol("saturated_fat_per_100g", "saturated_fat");
-      const omega3_mg = cfCol("omega3_mg_per_100g", "omega3_mg");
-      const sodium_mg = cfCol("sodium_mg_per_100g", "sodium_mg");
-      const potassium_mg = cfCol("potassium_mg_per_100g", "potassium_mg");
-      const magnesium_mg = cfCol("magnesium_mg_per_100g", "magnesium_mg");
-      const calcium_mg = cfCol("calcium_mg_per_100g", "calcium_mg");
-      const iron_mg = cfCol("iron_mg_per_100g", "iron_mg");
-      const zinc_mg = cfCol("zinc_mg_per_100g", "zinc_mg");
-      const vitamin_b_mg = roundNutrient((cf.vitamin_b_per_100g || 0) * nutrientWeight / 100);
-      const vitamin_b9_mcg = cfCol("vitamin_b9_mcg_per_100g", "vitamin_b9_mcg");
-      const vitamin_b12_mcg = cfCol("vitamin_b12_mcg_per_100g", "vitamin_b12_mcg");
-      const vitamin_c_mg = cfCol("vitamin_c_per_100g", "vitamin_c_mg");
-      const vitamin_d_mcg = cfCol("vitamin_d_per_100g", "vitamin_d_mcg");
-      const vitamin_e_mg = cfCol("vitamin_e_per_100g", "vitamin_e_mg");
+      const standardMicros = extractCustomFoodMicros(cf, nutrientWeight);
       const customExtras = Object.fromEntries(
         Object.entries((cf.nutrients_custom || {}) as Record<string, number>)
           .map(([k, v]) => [k, roundNutrient((Number(v) || 0) * nutrientWeight / 100)])
@@ -870,22 +812,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
             carbsDensity: c / queryWeight,
             fatsDensity: f / queryWeight,
             isCooked: manualIsCooked,
-            fiber: knownNutrient(item.fiber),
-            sugar: knownNutrient(item.sugar),
-            saturated_fat: knownNutrient(item.saturated_fat),
-            omega3_mg: knownNutrient(item.omega3_mg),
-            sodium_mg: knownNutrient(item.sodium_mg),
-            potassium_mg: knownNutrient(item.potassium_mg),
-            magnesium_mg: knownNutrient(item.magnesium_mg),
-            calcium_mg: knownNutrient(item.calcium_mg),
-            iron_mg: knownNutrient(item.iron_mg),
-            zinc_mg: knownNutrient(item.zinc_mg),
-            vitamin_b_mg: knownNutrient(item.vitamin_b_mg),
-            vitamin_b9_mcg: knownNutrient(item.vitamin_b9_mcg),
-            vitamin_b12_mcg: knownNutrient(item.vitamin_b12_mcg),
-            vitamin_c_mg: knownNutrient(item.vitamin_c_mg),
-            vitamin_d_mcg: knownNutrient(item.vitamin_d_mcg),
-            vitamin_e_mg: knownNutrient(item.vitamin_e_mg),
+            ...extractStandardMicros(item),
             customExtras: Object.fromEntries(customNutrients
               .map((c) => [c.key, Number(item[c.key]) || 0] as const)
               .filter(([, v]) => v !== 0)),
@@ -966,20 +893,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           fats: safeNutrient(item.fats),
           fiber: knownNutrient(item.fiber),
           sugar: knownNutrient(item.sugar),
-          sodium_mg: knownNutrient(item.sodium_mg),
-          potassium_mg: knownNutrient(item.potassium_mg),
-          magnesium_mg: knownNutrient(item.magnesium_mg),
-          calcium_mg: knownNutrient(item.calcium_mg),
-          iron_mg: knownNutrient(item.iron_mg),
-          zinc_mg: knownNutrient(item.zinc_mg),
-          vitamin_c_mg: knownNutrient(item.vitamin_c_mg),
-          vitamin_d_mcg: knownNutrient(item.vitamin_d_mcg),
-          vitamin_b9_mcg: knownNutrient(item.vitamin_b9_mcg),
-          vitamin_b12_mcg: knownNutrient(item.vitamin_b12_mcg),
-          vitamin_e_mg: knownNutrient(item.vitamin_e_mg),
-          omega3_mg: knownNutrient(item.omega3_mg),
-          saturated_fat: knownNutrient(item.saturated_fat),
-          vitamin_b_mg: knownNutrient(item.vitamin_b_mg),
+          ...extractStandardMicros(item),
           quantity: parseFloat(item.quantity?.replace("g", "") || "100") || 100,
           unit_count: item.unitCount || null,
           unit_label: item.unitLabel || null,
