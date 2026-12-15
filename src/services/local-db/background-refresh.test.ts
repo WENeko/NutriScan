@@ -25,3 +25,12 @@ describe("background refresh of widget meals", () => {
     expect(mirror).not.toHaveBeenCalled();
   });
 });
+
+describe("background reconciliation", () => {
+  it("removes locally a meal deleted in the cloud and signals once", async () => {
+    const mirror = vi.fn().mockResolvedValue(undefined);
+    const repo = createCloudRepository(fakeClient([{ id: "a" }]) as any, () => true, mirror, async () => ({ data: [{ id: "a" }, { id: "gone" }], error: null }));
+    await repo.from("meals").select("*").eq("user_id", "u2");
+    await vi.waitFor(() => expect(mirror).toHaveBeenCalledWith("meals", "delete", [{ id: "gone" }]));
+  });
+});

@@ -40,3 +40,4 @@
 - VLM backend (Vulkan GPU vs CPU) is decided natively per analysis in `LocalVlmService.gpuDecision` and the service picks the matching compressed detection prompt (expert for GPU, short for CPU) — the accelerator is only known after model load, so TS sends both variants.
 - A VLM stop caused by the plugin timeout writes `vlm/timeout.flag` so it is never mistaken for a GPU crash; a real GPU crash disables Vulkan only until the next app version.
 - Profile sub-pages save only their own columns; only goals writes goals_history. Browser tests use disposable accounts, never a real session (one wiped all settings).
+- Id-filtered updates/deletes in cloudRepository apply to SQLite first and replicate in background; pending deletes are hidden from background pulls and each cloud signature refreshes screens once, so refreshes never loop or resurrect rows.

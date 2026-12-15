@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-15-local-first-crud",
+      "sections": [{ "title": "Stockage local", "items": ["Suppression et modification des repas instantanées sur le téléphone, synchronisées ensuite en arrière-plan ; enregistrement des aliments accéléré et fin des rechargements répétés de l’accueil."] }]
+    },
+    {
       "id": "2026-12-13-intake-reminders",
       "sections": [{ "title": "Rappels de prises", "items": ["Rappels locaux pour compléments et médicaments : plusieurs horaires, quantité et unité par prise, jours de la semaine, pause et suppression. Configuration dans les préférences ou depuis la bibliothèque ; notifications récurrentes sur Android."] }]
     },

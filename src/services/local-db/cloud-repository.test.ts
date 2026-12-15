@@ -72,3 +72,26 @@ describe("phase 1 cloud repository", () => {
     expect(mirror).toHaveBeenCalledWith("meals", "save", [row]);
   });
 });
+
+describe("local-first id mutations", () => {
+  it("deletes a meal locally before the cloud answers", async () => {
+    let answer!: (v: any) => void;
+    const builder: any = { then: (r: any, j: any) => new Promise((res) => { answer = res; }).then(r, j) };
+    for (const m of ["delete", "eq", "select"]) builder[m] = () => builder;
+    const mirror = vi.fn().mockResolvedValue(undefined);
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, mirror, vi.fn());
+    const result = await repo.from("meals").delete().eq("id", "m1");
+    expect(result.error).toBeNull();
+    expect(mirror).toHaveBeenCalledWith("meals", "delete", [{ id: "m1" }]);
+    answer({ data: null, error: null });
+  });
+  it("patches an updated meal locally without waiting for the cloud", async () => {
+    const builder: any = { then: () => new Promise(() => {}) };
+    for (const m of ["update", "eq", "select"]) builder[m] = () => builder;
+    const patch = vi.fn().mockResolvedValue(undefined);
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, vi.fn(), vi.fn(), patch);
+    const result = await repo.from("meals").update({ is_favorite: true }).eq("id", "m1");
+    expect(result.error).toBeNull();
+    expect(patch).toHaveBeenCalledWith("meals", ["m1"], { is_favorite: true });
+  });
+});

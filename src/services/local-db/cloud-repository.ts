@@ -4,7 +4,12 @@ import { readLocal as defaultReadLocal, BACKGROUND_REFRESH_TABLES, LOCAL_REFRESH
 
 /** Signature of returned rows, used to notice cloud-only changes (widget entries, other devices). */
 const rowsSignature = (data: any) => JSON.stringify((Array.isArray(data) ? data : data ? [data] : []).map((r: any) => [r.id ?? r.meal_id, r.updated_at ?? null]).sort());
-import { mirrorRows, MIRRORED_TABLES, markMirrorFailure } from "./shadow-write";
+import { mirrorRows, MIRRORED_TABLES, markMirrorFailure, patchLocalRows } from "./shadow-write";
+
+/** Ids deleted locally whose cloud delete is still in flight: background pulls must not resurrect them. */
+const pendingDeletes = new Set<string>();
+/** Last cloud signature already applied per query, so an unresolvable difference never loops refreshes. */
+const appliedSignatures = new Map<string, string>();
 
 const mutations = new Set(["insert", "upsert", "update", "delete"]);
 
@@ -14,6 +19,7 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
   enabled = () => Capacitor.getPlatform() === "android",
   mirror = mirrorRows,
   readLocal: (table: string, calls: Call[]) => Promise<any> = defaultReadLocal,
+  patch: (table: string, ids: string[], values: Record<string, any>) => Promise<void> = patchLocalRows,
 ): T {
   return new Proxy(source, {
     get(target, property) {
@@ -38,10 +44,23 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                     if (BACKGROUND_REFRESH_TABLES.has(table)) {
                       // Instant local display; non-blocking cloud pull mirrors new rows and asks screens to refresh once.
                       void Promise.resolve(query).then(async (response: any) => {
-                        if (response?.error || !response?.data || rowsSignature(response.data) === rowsSignature(local.data)) return;
+                        if (response?.error || !response?.data) return;
+                        const cloudRows = (Array.isArray(response.data) ? response.data : [response.data]).filter((r: any) => !pendingDeletes.has(String(r.id)));
+                        const signature = rowsSignature(cloudRows);
+                        const queryKey = `${table}:${JSON.stringify(calls)}`;
+                        if (signature === rowsSignature(local.data) || appliedSignatures.get(queryKey) === signature) return;
+                        appliedSignatures.set(queryKey, signature);
                         const sel = calls.find(([m]) => m === "select")?.[1];
                         if (sel === undefined || sel === "*") {
-                          await mirror(table, "save", Array.isArray(response.data) ? response.data : [response.data]);
+                          if (cloudRows.length) await mirror(table, "save", cloudRows);
+                          // Rows deleted elsewhere (cloud) vanish locally when the query returned its full set.
+                          const range = calls.find(([m]) => m === "range");
+                          const complete = Array.isArray(response.data) && !calls.some(([m]) => m === "limit") && (!range || response.data.length < range[2] - range[1] + 1);
+                          if (complete && table === "meals" && Array.isArray(local.data)) {
+                            const ids = new Set(cloudRows.map((r: any) => String(r.id)));
+                            const gone = local.data.filter((r: any) => r?.id && !ids.has(String(r.id)));
+                            if (gone.length) await mirror(table, "delete", gone);
+                          }
                           if (typeof window !== "undefined") window.dispatchEvent(new Event(LOCAL_REFRESHED_EVENT));
                         }
                       }).catch(() => undefined);
@@ -56,14 +75,28 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                   }
                   return response;
                 }
+                // Local-first delete/update by id: SQLite changes at once; the cloud follows.
+                const idCall = calls.find(([m, col]) => m === "eq" && col === "id");
+                const localId = idCall?.[2] != null ? String(idCall[2]) : undefined;
+                if (localId && (operation === "delete" || operation === "update")) {
+                  try {
+                    if (operation === "delete") { pendingDeletes.add(localId); await mirror(table, "delete", [{ id: localId }]); }
+                    else await patch(table, [localId], calls.find(([m]) => m === "update")?.[1] ?? {});
+                  } catch { await markMirrorFailure(); }
+                  if (selection === undefined) {
+                    void Promise.resolve(operation === "update" ? query.select("*") : query).then(async (response: any) => {
+                      if (response?.error) { await markMirrorFailure(); return; }
+                      const rows = Array.isArray(response?.data) ? response.data : response?.data ? [response.data] : [];
+                      if (operation === "update" && rows.length) await mirror(table, "save", rows);
+                    }).catch(() => markMirrorFailure()).finally(() => { setTimeout(() => pendingDeletes.delete(localId), 30_000); });
+                    return { data: null, error: null, count: null, status: 204, statusText: "No Content" };
+                  }
+                }
                 // Obtain the actual persisted rows, including server IDs/defaults; never mirror input guesses.
                 const response = await (operation && selection === undefined ? query.select("*") : query);
                 if (operation && !response.error) {
                   let rows = Array.isArray(response.data) ? response.data : response.data ? [response.data] : [];
-                  if (rows.length === 0 && operation === "delete") {
-                    const idCall = calls.find(([m, col]) => m === "eq" && col === "id");
-                    if (idCall?.[2]) rows = [{ id: idCall[2] }];
-                  }
+                  if (rows.length === 0 && operation === "delete" && localId) rows = [{ id: localId }];
                   try { await mirror(table, operation === "delete" ? "delete" : "save", rows); }
                   catch { await markMirrorFailure(); }
                 }

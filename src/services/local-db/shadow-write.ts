@@ -35,15 +35,23 @@ export function recordKey(table: string, row: Record<string, any>): string {
 export async function writeMirrorRows(table: string, operation: "save" | "delete", rows: Record<string, any>[], ownerId?: string): Promise<void> {
   if (!MIRRORED_TABLES.has(table) || rows.length === 0) return;
   const statements: SqlStatement[] = [];
+  // One owner lookup per distinct parent instead of one native round-trip per ingredient.
+  const owners = new Map<string, string | null>();
+  if (operation === "save") {
+    const missing = [...new Set(rows.filter((r) => !(r.user_id ?? ownerId) && (r.meal_id || r.custom_food_id)).map((r) => String(r.meal_id ?? r.custom_food_id)))];
+    if (missing.length) {
+      const parentTable = rows.some((r) => r.meal_id) ? "meals" : "custom_foods";
+      const found = await localDb.query<{ user_id: string; record_key: string }>(
+        `SELECT user_id, record_key FROM local_cloud_rows WHERE source_table = ? AND record_key IN (${missing.map(() => "?").join(",")})`,
+        [parentTable, ...missing.map((id) => JSON.stringify([id]))]);
+      for (const f of found) { try { owners.set(JSON.parse(f.record_key)[0], f.user_id); } catch { /* ignore */ } }
+      if (missing.length === 1 && found.length === 1 && !found[0].record_key) owners.set(missing[0], found[0].user_id);
+    }
+  }
   for (const row of rows) {
     const key = recordKey(table, row);
     let owner = row.user_id ?? ownerId ?? null;
-    if (!owner && operation === "save" && (row.meal_id || row.custom_food_id)) {
-      const parent = await localDb.query<{ user_id: string }>(
-        "SELECT user_id FROM local_cloud_rows WHERE source_table = ? AND record_key = ?",
-        [row.meal_id ? "meals" : "custom_foods", JSON.stringify([row.meal_id ?? row.custom_food_id])]);
-      owner = parent[0]?.user_id ?? null;
-    }
+    if (!owner && operation === "save" && (row.meal_id || row.custom_food_id)) owner = owners.get(String(row.meal_id ?? row.custom_food_id)) ?? null;
     if (operation === "delete") {
       statements.push({ sql: "DELETE FROM local_cloud_rows WHERE source_table = ? AND record_key = ?", values: [table, key] });
       if (table === "meals") {
@@ -68,6 +76,20 @@ export async function writeMirrorRows(table: string, operation: "save" | "delete
     }
   }
 
+}
+
+/** Local-first update of id-keyed rows: merge the patch into the stored record before the cloud answers. */
+export function patchLocalRows(table: string, ids: string[], patch: Record<string, any>): Promise<void> {
+  return withMirrorLock(async () => {
+    if (!MIRRORED_TABLES.has(table) || !ids.length) return;
+    const keys = ids.map((id) => JSON.stringify([id]));
+    const found = await localDb.query<{ record_key: string; data_json: string }>(
+      `SELECT record_key, data_json FROM local_cloud_rows WHERE source_table = ? AND record_key IN (${keys.map(() => "?").join(",")})`, [table, ...keys]);
+    await localDb.batch(found.map((f) => ({
+      sql: "UPDATE local_cloud_rows SET data_json = ? WHERE source_table = ? AND record_key = ?",
+      values: [JSON.stringify({ ...JSON.parse(f.data_json), ...patch }), table, f.record_key],
+    })));
+  });
 }
 
 export function mirrorRows(table: string, operation: "save" | "delete", rows: Record<string, any>[]): Promise<void> {
