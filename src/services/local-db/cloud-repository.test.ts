@@ -8,7 +8,7 @@ function fixture(response: any, enabled = true, mirror = vi.fn().mockResolvedVal
     builder[method] = (...args: any[]) => { calls.push([method, ...args]); return builder; };
   }
   const source = { from: vi.fn((_table: string) => builder), auth: { session: "unchanged" } };
-  return { repository: createCloudRepository(source, () => enabled, mirror, readLocal), calls, mirror, source };
+  return { repository: createCloudRepository(source, () => enabled, mirror, readLocal, undefined, vi.fn().mockRejectedValue(new Error("no local")), vi.fn()), calls, mirror, source };
 }
 
 describe("phase 1 cloud repository", () => {
@@ -79,19 +79,41 @@ describe("local-first id mutations", () => {
     const builder: any = { then: (r: any, j: any) => new Promise((res) => { answer = res; }).then(r, j) };
     for (const m of ["delete", "eq", "select"]) builder[m] = () => builder;
     const mirror = vi.fn().mockResolvedValue(undefined);
-    const repo = createCloudRepository({ from: () => builder } as any, () => true, mirror, vi.fn());
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, mirror, vi.fn(), undefined, undefined, vi.fn());
     const result = await repo.from("meals").delete().eq("id", "m1");
     expect(result.error).toBeNull();
     expect(mirror).toHaveBeenCalledWith("meals", "delete", [{ id: "m1" }]);
-    answer({ data: null, error: null });
   });
   it("patches an updated meal locally without waiting for the cloud", async () => {
     const builder: any = { then: () => new Promise(() => {}) };
     for (const m of ["update", "eq", "select"]) builder[m] = () => builder;
     const patch = vi.fn().mockResolvedValue(undefined);
-    const repo = createCloudRepository({ from: () => builder } as any, () => true, vi.fn(), vi.fn(), patch);
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, vi.fn(), vi.fn(), patch, undefined, vi.fn());
     const result = await repo.from("meals").update({ is_favorite: true }).eq("id", "m1");
     expect(result.error).toBeNull();
     expect(patch).toHaveBeenCalledWith("meals", ["m1"], { is_favorite: true });
+  });
+  it("creates a row locally and queues the cloud copy without waiting", async () => {
+    const builder: any = { then: () => { throw new Error("cloud must not be awaited"); } };
+    for (const m of ["insert", "select", "single"]) builder[m] = () => builder;
+    const merge = vi.fn(async (_t: string, rows: any[]) => rows);
+    const enqueue = vi.fn();
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, vi.fn(), vi.fn(), undefined, merge, enqueue);
+    const result = await repo.from("water_logs").insert({ user_id: "u", amount_ml: 250 }).select().single();
+    expect(result.data.amount_ml).toBe(250);
+    expect(result.data.id).toBeTruthy();
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ table: "water_logs", op: "insert", payload: result.data }));
+  });
+  it("applies a filtered update to matching local rows and returns them", async () => {
+    const builder: any = { then: () => { throw new Error("cloud must not be awaited"); } };
+    for (const m of ["update", "eq", "select"]) builder[m] = () => builder;
+    const mirror = vi.fn().mockResolvedValue(undefined);
+    const enqueue = vi.fn();
+    const readLocal = vi.fn().mockResolvedValue({ data: [{ id: "m1", user_id: "u", meal_name: "a" }], error: null });
+    const repo = createCloudRepository({ from: () => builder } as any, () => true, mirror, readLocal, undefined, undefined, enqueue);
+    const result = await repo.from("meals").update({ meal_name: "b" }).eq("id", "m1").eq("user_id", "u").select("id");
+    expect(result.data).toEqual([{ id: "m1" }]);
+    expect(mirror).toHaveBeenCalledWith("meals", "save", [{ id: "m1", user_id: "u", meal_name: "b" }]);
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ op: "update", payload: { meal_name: "b" }, filters: [["eq", "id", "m1"], ["eq", "user_id", "u"]] }));
   });
 });

@@ -411,6 +411,17 @@
   ],
   "entries": [
     {
+      "id": "2026-12-16-sqlite-authority",
+      "sections": [
+        {
+          "title": "Stockage local",
+          "items": [
+            "Ajouts, modifications et suppressions s’appliquent d’abord sur le téléphone ; la copie Cloud suit en arrière-plan et reprend seule après une coupure de connexion."
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-12-local-first-read-step2",
       "sections": [
         {

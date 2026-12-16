@@ -2,3 +2,6 @@
 - Schedule weigh-in reminders only through weighinNotifications with reserved IDs and local calendar arithmetic; use isExactNotification to prevent unsolicited exact-alarm prompts during automatic sync.
 - Keep intake reminders in intakeReminders: per-user SQLite records on Android, local browser preferences otherwise; reserve IDs 740000–749999 and weekly device-calendar schedules to isolate them from weigh-ins and avoid rolling expiry. Request permissions only after explicit activation.
   
+
+# Local database
+- cloudRepository writes land in SQLite first and return local rows; the cloud copy goes through the persistent outbox (local-db/outbox.ts), and background pulls pause while it is non-empty, so no screen waits on the network and pulls never undo unsent writes.

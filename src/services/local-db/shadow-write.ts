@@ -20,13 +20,16 @@ export async function markMirrorFailure(): Promise<void> {
   try { await Preferences.set({ key: MIRROR_REPAIR_KEY, value: "true" }); } catch { /* cloud success must stay success */ }
 }
 
+const composite: Record<string, string[]> = {
+  profiles: ["user_id"], user_api_keys: ["user_id"], body_composition: ["user_id", "recorded_at"],
+  goals_history: ["user_id", "recorded_at"], training_day_overrides: ["user_id", "local_date"],
+  sport_activity_samples: ["user_id", "source_package", "start_time", "end_time"],
+  user_provider_keys: ["user_id", "provider_id"],
+};
+/** Tables whose local identity is the row id, so a new row can be created on the phone. */
+export const hasIdKey = (table: string) => MIRRORED_TABLES.has(table) && !composite[table];
+
 export function recordKey(table: string, row: Record<string, any>): string {
-  const composite: Record<string, string[]> = {
-    profiles: ["user_id"], user_api_keys: ["user_id"], body_composition: ["user_id", "recorded_at"],
-    goals_history: ["user_id", "recorded_at"], training_day_overrides: ["user_id", "local_date"],
-    sport_activity_samples: ["user_id", "source_package", "start_time", "end_time"],
-    user_provider_keys: ["user_id", "provider_id"],
-  };
   const keys = composite[table] ?? ["id"];
   if (keys.some((key) => row[key] === undefined || row[key] === null)) throw new Error("Identité locale manquante");
   return JSON.stringify(keys.map((key) => row[key]));
@@ -89,6 +92,19 @@ export function patchLocalRows(table: string, ids: string[], patch: Record<strin
       sql: "UPDATE local_cloud_rows SET data_json = ? WHERE source_table = ? AND record_key = ?",
       values: [JSON.stringify({ ...JSON.parse(f.data_json), ...patch }), table, f.record_key],
     })));
+  });
+}
+
+/** Local-first insert/upsert: merge into the stored record and return the resulting rows. Throws without a full identity. */
+export function upsertLocalRows(table: string, rows: Record<string, any>[]): Promise<Record<string, any>[]> {
+  return withMirrorLock(async () => {
+    const keys = rows.map((r) => recordKey(table, r));
+    const found = await localDb.query<{ record_key: string; data_json: string }>(
+      `SELECT record_key, data_json FROM local_cloud_rows WHERE source_table = ? AND record_key IN (${keys.map(() => "?").join(",")})`, [table, ...keys]);
+    const old = new Map(found.map((f) => [f.record_key, JSON.parse(f.data_json)]));
+    const merged = rows.map((r, i) => ({ ...old.get(keys[i]), ...r }));
+    await writeMirrorRows(table, "save", merged);
+    return merged;
   });
 }
 

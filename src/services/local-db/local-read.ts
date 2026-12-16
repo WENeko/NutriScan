@@ -8,7 +8,7 @@ export const LOCAL_READ_TABLES = new Set(["profiles", "meals", "meal_items", "bo
 export const BACKGROUND_REFRESH_TABLES = new Set(["meals", "meal_items"]);
 export const LOCAL_REFRESHED_EVENT = "nutriscan:local-refreshed";
 export type Call = [string, ...any[]];
-const FILTERS = new Set(["eq", "neq", "in", "gt", "gte", "lt", "lte", "is"]);
+export const FILTERS = new Set(["eq", "neq", "in", "gt", "gte", "lt", "lte", "is"]);
 const SUPPORTED = new Set([...FILTERS, "select", "order", "limit", "range", "not", "single", "maybeSingle"]);
 
 /** Pure evaluation of a simple PostgREST chain; returns undefined when unsupported (→ cloud). */
@@ -72,6 +72,11 @@ export async function readLocal(table: string, calls: Call[]): Promise<{ data: a
         `SELECT DISTINCT user_id, record_key FROM local_cloud_rows WHERE source_table = 'meals' AND record_key IN (${keys.map(() => "?").join(",")})`, keys);
       if (parents.length !== uniqueIds.length || parents.some((row) => row.user_id !== parents[0].user_id)) return undefined;
       owner = parents[0].user_id;
+    }
+    if (!owner) {
+      const id = calls.find(([m, c]) => m === "eq" && c === "id")?.[2];
+      if (id != null) owner = (await localDb.query<{ user_id: string }>(
+        "SELECT user_id FROM local_cloud_rows WHERE source_table = ? AND record_key = ?", [table, JSON.stringify([String(id)])]))[0]?.user_id;
     }
     if (!owner) return undefined;
     const localFlag = typeof localStorage !== "undefined" ? localStorage.getItem(`${SEED_COMPLETED_KEY}:${owner}`) : null;

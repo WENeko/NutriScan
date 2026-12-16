@@ -8,8 +8,8 @@
  */
 
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
+import { enqueueOutbox } from "@/services/local-db/outbox";
 import { writeMirrorRows, markMirrorFailure } from "@/services/local-db/shadow-write";
-import { supabase as cloudClient } from "@/integrations/supabase/client";
 import { appLogger } from "./appLogger";
 import {
   buildStdNutrients,
@@ -202,20 +202,8 @@ export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMea
   }
 
   // 2. Flux Cloud et Health Connect en tâche de fond complètement découplée
-  void (async () => {
-    try {
-      const { error: mErr } = await cloudClient.from("meals").insert([localMeal]);
-      if (mErr) throw mErr;
-      if (itemRows.length > 0) {
-        const { error: iErr } = await cloudClient.from("meal_items").insert(itemRows);
-        if (iErr) throw iErr;
-      }
-      appLogger.info("MealSave", "Cloud sync OK", { mealId });
-    } catch (e) {
-      appLogger.warn("MealSave", "Echec sync cloud, synchronisation ultérieure", e);
-      await markMirrorFailure();
-    }
-  })();
+  enqueueOutbox({ table: "meals", op: "insert", payload: [localMeal], filters: [] });
+  if (itemRows.length > 0) enqueueOutbox({ table: "meal_items", op: "insert", payload: itemRows, filters: [] });
 
   void writeMealToHealthConnect(mealId, mealData, items).catch(() => {});
 
