@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { startOfDay, endOfDay } from "date-fns";
 import { normalizeSportPreset, qualityInputFromMeal, type QualityInput } from "@/utils/metabolic-quality";
 import { coachQualityContext, rankCoachSuggestions, type CoachBudget, type CoachFood } from "@/utils/coach-quality";

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useId } from "react";
 import { ChevronDown, Info } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { useTooltipCtx } from "./TooltipContext";
 import { getMicroInfo, getCustomMicroInfo, type MicroGoals, NUTRIENTS_STD_LIST, getMasterList } from "@/utils/nutrition-logic";
 import { type CustomNutrientDef } from "@/utils/nutrients-helpers";

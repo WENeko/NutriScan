@@ -1,6 +1,6 @@
 import { scaleForDistance } from "@/services/portionScaling";
 import React, { useRef, useState, useEffect, useCallback } from "react";
-import { supabase as supabaseLovable } from "@/integrations/supabase/client";
+import { cloudRepository as supabaseLovable } from "@/services/local-db/cloud-repository";
 import { createClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +51,7 @@ console.log("[MealInput] VITE_PERSONAL_SUPABASE_ANON_KEY:", PERSONAL_SUPABASE_AN
 //  console.warn("[MealInput] ⚠️ Client Supabase Perso non initialisé - vérifiez le .env");
 //}
 
-interface MealItem extends MicroNutrientFields {
+interface MealItem {
   name: string;
   quantity: string;
   calories: number;

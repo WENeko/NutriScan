@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { Scale, X } from "lucide-react";
 import { format, differenceInDays, startOfDay } from "date-fns";
 

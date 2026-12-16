@@ -15,7 +15,7 @@
  * Le résultat est borné en taille pour rester compatible avec les modèles à
  * petite fenêtre de contexte (y compris local_intent).
  */
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { format, startOfDay, subDays } from "date-fns";
 import { fr } from "date-fns/locale";
 

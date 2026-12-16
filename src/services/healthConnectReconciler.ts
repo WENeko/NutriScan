@@ -11,7 +11,7 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { appLogger } from "./appLogger";
 import { buildPayload as mealPayload, isNutritionSyncEnabled, syncNutritionFlagToNative } from "./nutritionWriter";
 import { safeNutrient } from "@/utils/nutrient-value";

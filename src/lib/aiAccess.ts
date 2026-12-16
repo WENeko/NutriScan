@@ -11,7 +11,7 @@
  * Les valeurs sont mises en cache dans localStorage pour éviter une requête DB
  * à chaque analyse. `loadAiAccess` est appelé au login et après modification.
  */
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 
 const LS_LOVABLE = "lovable_ai_enabled";
 const LS_PROVIDER = "ai_provider_config";

@@ -3,7 +3,7 @@ import { syncWeighinNotifications, testWeighinNotification, weighinDates } from 
 const mocks = vi.hoisted(() => ({
   platform: vi.fn(() => "android"), pending: vi.fn(), cancel: vi.fn(), permissions: vi.fn(), exact: vi.fn(), channel: vi.fn(), schedule: vi.fn(), query: vi.fn(),
 }));
-vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: mocks.platform } }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: mocks.platform }, registerPlugin: () => ({}) }));
 vi.mock("@capacitor/local-notifications", () => ({ LocalNotifications: {
   getPending: mocks.pending, cancel: mocks.cancel, checkPermissions: mocks.permissions, checkExactNotificationSetting: mocks.exact,
   createChannel: mocks.channel, schedule: mocks.schedule,

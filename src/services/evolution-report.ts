@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { eachDayOfInterval, endOfDay, format, parseISO, startOfDay, subDays } from "date-fns";
 import { buildReportDays, type ReportBody, type ReportMeal } from "@/utils/evolution-report";
 import { readSessionsInRange } from "./training-days";

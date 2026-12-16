@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { datedGoals, type DailyGoals, type GoalSnapshot } from "@/utils/dated-goals";
 import type { DayType } from "@/utils/day-cycling";
 import type { CalorieCycling } from "@/utils/goals-calc";

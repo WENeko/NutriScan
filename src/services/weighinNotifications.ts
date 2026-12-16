@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
-import { supabase } from "@/integrations/supabase/client";
+import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 
 export const REMINDERS_CHANGED = "nutriscan:reminders-changed";
 const CHANNEL = "weighin-reminders";
