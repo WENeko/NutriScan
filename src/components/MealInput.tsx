@@ -22,6 +22,7 @@ import AnalysisProgressCard from "./AnalysisProgressCard";
 import type { RoutingProgressEvent, RoutingProgressStep } from "@/lib/aiRouting";
 import { acquireAnalysisWakeLock } from "@/lib/analysisWakeLock";
 import { uploadMealImage } from "@/lib/mealImageUpload";
+import { saveMealPhotoLocally } from "@/services/local-db/local-media";
 import DistanceBadge from "./DistanceBadge";
 import { parseImageScale, galleryMealTimestamp, peekCaptureScale, setCaptureScale, type CaptureScale } from "@/services/hybrid/captureScale";
 import NutritionQuality from "./NutritionQuality";
@@ -841,26 +842,13 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const saveMeal = async () => {
     if (items.length === 0) return;
     try {
-      let imageUrl: string | null = null;
-      if (imageFile) {
-        const up = await uploadMealImage(userId, imageFile);
-        imageUrl = up.url;
-        if (up.failed) {
-          toast({
-            title: "Photo non envoyée",
-            description: "Réseau instable : le repas est enregistré sans la photo.",
-          });
-        }
-      }
-
       const totals = computeTotals();
       const timestamp = mealTimestamp ? localDateTimeToISO(mealTimestamp) : new Date().toISOString();
 
       // S'assurer que l'utilisateur existe dans la BDD perso
       await ensureUserInPersonalDB(userId);
 
-      // Sauvegarde Dual Write (Lovable + Perso)
-      console.log("[MealInput] Appel saveMealWithDualWrite avec", items.length, "items");
+      // 1. Sauvegarde SQLite immédiate (< 10 ms)
       const result = await saveMealWithDualWrite({
         userId,
         mealData: {
@@ -869,7 +857,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           total_proteins: totals.proteins,
           total_carbs: totals.carbs,
           total_fats: totals.fats,
-          image_url: imageUrl,
+          image_url: preview || null,
           timestamp,
           peri_workout: workoutContext,
           workout_context_locked: contextChosen,
@@ -893,12 +881,13 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           unit_count: item.unitCount || null,
           unit_label: item.unitLabel || null,
           unit_weight_g: item.unitWeightG || null,
-          // Spread custom nutrient values so buildCustomNutrients() can pick them up
           ...(item.customExtras || {}),
         }))
       });
-      
-      console.log("[MealInput] Résultat saveMealWithDualWrite:", result);
+
+      const savedMealId = result.lovable?.id;
+      const fileToUpload = imageFile;
+      const localPreview = preview;
 
       if (activeQueuedMeal.current) {
         const queuedId = activeQueuedMeal.current;
@@ -906,14 +895,36 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         catch { toast({ title: "Repas enregistré", description: "La saisie en attente reste à supprimer manuellement." }); }
       }
 
+      // 2. Clôture immédiate de l'écran pour l'utilisateur
       toast({ title: "Repas enregistré !" });
       resetState();
       onMealSaved();
+
+      // 3. Traitement photo en tâche de fond (sauvegarde locale disque + upload Cloud)
+      if (fileToUpload && savedMealId) {
+        void (async () => {
+          try {
+            if (localPreview) {
+              await saveMealPhotoLocally(savedMealId, localPreview);
+            }
+            const up = await uploadMealImage(userId, fileToUpload);
+            if (up.url) {
+              await supabaseLovable
+                .from("meals")
+                .update({ image_url: up.url })
+                .eq("id", savedMealId);
+            }
+          } catch (err) {
+            console.warn("[MealInput] Upload photo en arrière-plan ignoré :", err);
+          }
+        })();
+      }
     } catch (error: any) {
       console.error("[MealInput] Erreur sauvegarde:", error);
       toast({ title: "Erreur", description: error.message, variant: "destructive" });
     }
   };
+
 
   const resetState = () => {
     activeQueuedMeal.current = null;
