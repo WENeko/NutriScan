@@ -416,3 +416,4 @@ class SqliteDatabasePlugin : Plugin() {
             }
         }.start()
     }
+}
