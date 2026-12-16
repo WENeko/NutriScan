@@ -86,8 +86,34 @@ export async function readLocal(table: string, calls: Call[]): Promise<{ data: a
       try { localStorage.setItem(`${SEED_COMPLETED_KEY}:${owner}`, "true"); } catch {}
     }
 
-    const raw = await localDb.query<{ data_json: string }>(
-      "SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ?", [table, owner]);
+    let raw: { data_json: string }[];
+    const idCall = calls.find(([m, c]) => m === "eq" && c === "id");
+    const idInCall = calls.find(([m, c]) => m === "in" && c === "id");
+    const parentCall = table === "meal_items" ? calls.find(([m, c]) => (m === "eq" || m === "in") && c === "meal_id") : undefined;
+
+    if (idCall && idCall[2] != null) {
+      raw = await localDb.query<{ data_json: string }>(
+        "SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND record_key = ?",
+        [table, JSON.stringify([String(idCall[2])])]
+      );
+    } else if (idInCall && Array.isArray(idInCall[2]) && idInCall[2].length > 0) {
+      const keys = idInCall[2].map((id) => JSON.stringify([String(id)]));
+      raw = await localDb.query<{ data_json: string }>(
+        `SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND record_key IN (${keys.map(() => "?").join(",")})`,
+        [table, ...keys]
+      );
+    } else if (parentCall) {
+      const pIds = parentCall[0] === "in" && Array.isArray(parentCall[2]) ? parentCall[2].map(String) : [String(parentCall[2])];
+      raw = await localDb.query<{ data_json: string }>(
+        `SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND parent_id IN (${pIds.map(() => "?").join(",")})`,
+        [table, ...pIds]
+      );
+    } else {
+      raw = await localDb.query<{ data_json: string }>(
+        "SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ?",
+        [table, owner]
+      );
+    }
     return evaluate(raw.map((r) => JSON.parse(r.data_json)), calls);
   } catch { return undefined; }
 }
