@@ -241,6 +241,7 @@ const [searchQuery, setSearchQuery] = useState("");
   const [reevaluatingMeal, setReevaluatingMeal] = useState<Meal | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletedMealIds, setDeletedMealIds] = useState<Set<string>>(new Set());
+  const [editedMeals, setEditedMeals] = useState<Map<string, Partial<Meal>>>(new Map());
   
     // Prefetch ingredient names for all visible meals (search source)
   useEffect(() => {
@@ -275,7 +276,8 @@ const [searchQuery, setSearchQuery] = useState("");
 
   // Filtered meals (by search) + grouping by temporal period
   const filteredMeals = useMemo(() => {
-    const list = deletedMealIds.size ? meals.filter((m) => !deletedMealIds.has(m.id)) : meals;
+    const list = (deletedMealIds.size ? meals.filter((m) => !deletedMealIds.has(m.id)) : meals)
+      .map((m) => (editedMeals.has(m.id) ? { ...m, ...editedMeals.get(m.id)! } : m));
     if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase();
     return list.filter((m) => {
@@ -284,7 +286,8 @@ const [searchQuery, setSearchQuery] = useState("");
       const items = itemNamesByMeal[m.id] || "";
       return name.includes(q) || date.includes(q) || items.includes(q);
     });
-  }, [meals, searchQuery, itemNamesByMeal, deletedMealIds]);
+  }, [meals, searchQuery, itemNamesByMeal, deletedMealIds, editedMeals]);
+
 
   const groups = useMemo(() => {
     if (!groupByPeriod) return null;
@@ -819,72 +822,97 @@ const [searchQuery, setSearchQuery] = useState("");
     toast({ title: "Produit ajouté !" });
   };
 
-  const saveEdit = async () => {
+  const saveEdit = () => {
     if (!editingMealId) return;
-    try {
-      await supabase.from("meal_items").delete().eq("meal_id", editingMealId);
-      if (editItems.length > 0) {
-        await supabase.from("meal_items").insert(
-          editItems.map((item) => ({
-            meal_id: editingMealId,
-            name: item.name,
-            quantity: item.quantity,
-            proteins: item.proteins,
-            carbs: item.carbs,
-            fats: item.fats,
-            calories: Math.round((item.proteins || 0) * 4 + (item.carbs || 0) * 4 + (item.fats || 0) * 9),
-            unit_count: item.unitCount || null,
-            unit_weight_g: item.unitWeightG || null,
-            unit_label: item.unitLabel || null,
-            nutrients_std: buildStdNutrients(item as unknown as Record<string, unknown>),
-            nutrients_custom: (item as any).nutrients_custom ?? {},
-          } as any))
-        );
-      }
-      const totals = editItems.reduce(
-        (acc, item) => ({
-          calories: acc.calories + (item.proteins || 0) * 4 + (item.carbs || 0) * 4 + (item.fats || 0) * 9,
-          proteins: acc.proteins + (item.proteins || 0),
-          carbs: acc.carbs + (item.carbs || 0),
-          fats: acc.fats + (item.fats || 0),
-        }),
-        { calories: 0, proteins: 0, carbs: 0, fats: 0 }
-      );
-      const { data: updatedMeal } = await supabase.from("meals").update({
-        meal_name: editMealName || null,
-        capture_distance_m: editDistance,
-        peri_workout: editContext,
-        workout_context_locked: true,
-        timestamp: editTimestamp ? localDateTimeToISO(editTimestamp) : undefined,
-        total_calories: Math.round(totals.calories),
-        total_proteins: Math.round(totals.proteins * 10) / 10,
-        total_carbs: Math.round(totals.carbs * 10) / 10,
-        total_fats: Math.round(totals.fats * 10) / 10,
-      } as any).eq("id", editingMealId).select().single();
+    const mealId = editingMealId;
+    const currentEditItems = [...editItems];
+    const name = editMealName;
+    const dist = editDistance;
+    const ctx = editContext;
+    const ts = editTimestamp;
 
-      // Resynchronisation Health Connect (repas modifié) — non bloquant
-      void resyncMealToHealthConnect(
-        editingMealId,
-        {
-          meal_name: editMealName || "",
+    const totals = currentEditItems.reduce(
+      (acc, item) => ({
+        calories: acc.calories + (item.proteins || 0) * 4 + (item.carbs || 0) * 4 + (item.fats || 0) * 9,
+        proteins: acc.proteins + (item.proteins || 0),
+        carbs: acc.carbs + (item.carbs || 0),
+        fats: acc.fats + (item.fats || 0),
+      }),
+      { calories: 0, proteins: 0, carbs: 0, fats: 0 }
+    );
+
+    const updatedPatch: Partial<Meal> = {
+      meal_name: name || null,
+      capture_distance_m: dist,
+      peri_workout: ctx,
+      timestamp: ts ? localDateTimeToISO(ts) : undefined,
+      total_calories: Math.round(totals.calories),
+      total_proteins: Math.round(totals.proteins * 10) / 10,
+      total_carbs: Math.round(totals.carbs * 10) / 10,
+      total_fats: Math.round(totals.fats * 10) / 10,
+    };
+
+    // Fermeture immédiate et mise à jour optimiste (0 ms)
+    setEditingMealId(null);
+    setEditItems([]);
+    setAddMode(null);
+    setEditedMeals((prev) => new Map(prev).set(mealId, updatedPatch));
+    toast({ title: "Repas modifié !" });
+
+    // Écritures et réplication en tâche de fond
+    void (async () => {
+      try {
+        await supabase.from("meal_items").delete().eq("meal_id", mealId);
+        if (currentEditItems.length > 0) {
+          await supabase.from("meal_items").insert(
+            currentEditItems.map((item) => ({
+              meal_id: mealId,
+              name: item.name,
+              quantity: item.quantity,
+              proteins: item.proteins,
+              carbs: item.carbs,
+              fats: item.fats,
+              calories: Math.round((item.proteins || 0) * 4 + (item.carbs || 0) * 4 + (item.fats || 0) * 9),
+              unit_count: item.unitCount || null,
+              unit_weight_g: item.unitWeightG || null,
+              unit_label: item.unitLabel || null,
+              nutrients_std: buildStdNutrients(item as unknown as Record<string, unknown>),
+              nutrients_custom: (item as any).nutrients_custom ?? {},
+            } as any))
+          );
+        }
+        const { data: updatedMeal } = await supabase.from("meals").update({
+          meal_name: name || null,
+          capture_distance_m: dist,
+          peri_workout: ctx,
+          workout_context_locked: true,
+          timestamp: ts ? localDateTimeToISO(ts) : undefined,
           total_calories: Math.round(totals.calories),
           total_proteins: Math.round(totals.proteins * 10) / 10,
           total_carbs: Math.round(totals.carbs * 10) / 10,
           total_fats: Math.round(totals.fats * 10) / 10,
-          timestamp: (updatedMeal as any)?.timestamp,
-        },
-        editItems as any,
-      ).catch(() => {});
+        } as any).eq("id", mealId).select().single();
 
-      toast({ title: "Repas modifié !" });
-      setEditingMealId(null);
-      setEditItems([]);
-      setAddMode(null);
-      onRefresh();
-    } catch (error: any) {
-      toast({ title: "Erreur", description: error.message, variant: "destructive" });
-    }
+        void resyncMealToHealthConnect(
+          mealId,
+          {
+            meal_name: name || "",
+            total_calories: Math.round(totals.calories),
+            total_proteins: Math.round(totals.proteins * 10) / 10,
+            total_carbs: Math.round(totals.carbs * 10) / 10,
+            total_fats: Math.round(totals.fats * 10) / 10,
+            timestamp: (updatedMeal as any)?.timestamp,
+          },
+          currentEditItems as any,
+        ).catch(() => {});
+
+        onRefresh();
+      } catch (error: any) {
+        toast({ title: "Erreur", description: error.message, variant: "destructive" });
+      }
+    })();
   };
+
 
   if (meals.length === 0 && !mealTargets?.settings.enabled) {
     return (
