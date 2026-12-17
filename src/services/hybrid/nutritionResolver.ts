@@ -101,7 +101,7 @@ function scalePer100(
 
 // ── Étage 2a : bibliothèque personnelle ──────────────────────────────────────
 
-function matchLibraryFood(name: string, customFoods: any[] = []): any | null {
+export function matchLibraryFood(name: string, customFoods: any[] = []): any | null {
   const q = normalizeName(name);
   if (!q) return null;
   let best: { row: any; score: number } | null = null;
