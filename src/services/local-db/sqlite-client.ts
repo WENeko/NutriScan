@@ -52,4 +52,17 @@ export class LocalDatabaseClient implements DatabaseClient {
     await this.init(); if (statements.length) await this.native.batch({ database: DB_FILENAME, statements });
   }
 }
+
 export const localDb = new LocalDatabaseClient();
+
+export async function queryLocalRows<T = any>(sql: string, params: any[] = []): Promise<T[]> {
+  return localDb.query<T>(sql, params);
+}
+
+export async function executeLocalSql(sql: string, params: any[] = []): Promise<void> {
+  if (params && params.length > 0) {
+    await localDb.run(sql, params);
+  } else {
+    await localDb.execute(sql);
+  }
+}
