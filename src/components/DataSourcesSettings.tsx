@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import HealthNutritionSettings from "./HealthNutritionSettings";
 import { Switch } from "@/components/ui/switch";
 import { ArrowLeft, Smartphone, Weight, Activity, Moon, Flame, Shield, RefreshCw } from "lucide-react";
+import { CatalogSyncCard } from "./CatalogSyncCard";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -171,6 +172,8 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
       )}
 
       <HealthNutritionSettings />
+
+      <CatalogSyncCard />
 
       {/* Data source switches */}
       <div className="space-y-3">
