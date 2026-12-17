@@ -222,15 +222,6 @@ CREATE TABLE IF NOT EXISTS local_media (
   data_base64 TEXT NOT NULL
 );
 
--- Table de stockage brute des fiches officielles
-CREATE TABLE IF NOT EXISTS food_reference_catalog (
-    id TEXT PRIMARY KEY,
-    source TEXT NOT NULL,           -- 'ciqual' | 'fsvo' | 'usda' | 'dsld' | 'tfda' | 'cnf'
-    name TEXT NOT NULL,
-    aliases TEXT,                   -- Mots-clés normalisés pour la recherche
-    per100_json TEXT NOT NULL       -- JSON stringifié des calories, macros et 15 micros
-);
-
 -- Table de référence plein-texte FTS5 directe (sans triggers, recherche < 1 ms)
 CREATE VIRTUAL TABLE IF NOT EXISTS food_reference_catalog_fts USING fts5(
     id UNINDEXED,
@@ -240,13 +231,4 @@ CREATE VIRTUAL TABLE IF NOT EXISTS food_reference_catalog_fts USING fts5(
     per100_json UNINDEXED
 );
 
-
--- Triggers pour maintenir l'index FTS5 synchronisé automatiquement
-CREATE TRIGGER IF NOT EXISTS trg_catalog_ai AFTER INSERT ON food_reference_catalog BEGIN
-    INSERT INTO food_reference_catalog_fts(rowid, name, aliases) VALUES (new.rowid, new.name, new.aliases);
-END;
-
-CREATE TRIGGER IF NOT EXISTS trg_catalog_ad AFTER DELETE ON food_reference_catalog BEGIN
-    INSERT INTO food_reference_catalog_fts(food_reference_catalog_fts, rowid, name, aliases) VALUES('delete', old.rowid, old.name, old.aliases);
-END;
 `;
