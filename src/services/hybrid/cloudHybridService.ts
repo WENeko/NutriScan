@@ -75,13 +75,29 @@ export function extractChoices(item: any): string[] {
 }
 
 /** Re-résout UN aliment renommé par l'utilisateur (choix rapide) via le même chemin officiel. */
+/** Re-résout UN aliment renommé par l'utilisateur (choix rapide) via le même chemin officiel. */
 export async function resolveCloudChoice(
   name: string,
   weightG: number,
-  opts: { custom_foods?: any[]; custom_nutrients?: CustomNutrientDef[]; fromImage?: boolean; unitCount?: number; unitWeightG?: number; unitLabel?: string },
+  opts: {
+    custom_foods?: any[];
+    custom_nutrients?: CustomNutrientDef[];
+    fromImage?: boolean;
+    unitCount?: number;
+    unitWeightG?: number;
+    unitLabel?: string;
+  },
 ): Promise<any> {
   const customNutrients = (opts.custom_nutrients ?? []).filter((c) => c?.key && c?.unit);
-  const query: FoodQuery = { name, weightG, unitCount: opts.unitCount, unitWeightG: opts.unitWeightG, unitLabel: opts.unitLabel, detectionConfidence: 1 };
+  const query: FoodQuery = {
+    name,
+    weightG,
+    unitCount: opts.unitCount,
+    unitWeightG: opts.unitWeightG,
+    unitLabel: opts.unitLabel,
+    detectionConfidence: 1,
+  };
+
   const resolved = await resolveCloudFoodItems([query], {
     customFoods: opts.custom_foods,
     customNutrients,
@@ -89,9 +105,20 @@ export async function resolveCloudChoice(
     allowNetwork: true,
     allowMicroLlm: false,
   });
-  const [item] = (await completeMissingMicros(resolved, customNutrients, { allowAi: false, semanticOnly: true })) as ResolvedFoodItem[];
+
+  // Si résolu localement avec tous les micros de référence, pas besoin d'appel réseau pour la complétion
+  const first = resolved[0];
+  if (first && (first.source === "library" || first.source === "reference")) {
+    return { ...first, food_name: first.name };
+  }
+
+  const [item] = (await completeMissingMicros(resolved, customNutrients, {
+    allowAi: false,
+    semanticOnly: true,
+  })) as ResolvedFoodItem[];
   return item ? { ...item, food_name: item.name } : null;
 }
+
 
 /**
  * Exécute le mode hybride cloud.
