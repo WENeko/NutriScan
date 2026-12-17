@@ -23,10 +23,9 @@ export type IngestProgressCallback = (source: string, current: number, total: nu
 export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promise<void> {
   if (items.length === 0) return;
 
-  // Construction d'un INSERT multi-lignes pour SQLite
   const valuesPlaceholders = items.map(() => "(?, ?, ?, ?, ?)").join(", ");
   const sql = `
-    INSERT OR REPLACE INTO food_reference_catalog (id, source, name, aliases, per100_json)
+    INSERT OR REPLACE INTO food_reference_catalog_fts (id, source, name, aliases, per100_json)
     VALUES ${valuesPlaceholders}
   `;
 
@@ -48,6 +47,7 @@ export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promis
 
   await executeLocalSql(sql, params);
 }
+
 
 /**
  * Télécharge et synchronise la base CIQUAL officielle en tâche de fond.
