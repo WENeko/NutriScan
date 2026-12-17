@@ -26,8 +26,8 @@ export async function searchLocalFoodCatalog(
       per100_json: string;
     }>(
       `SELECT id, source, name, per100_json 
-       FROM food_reference_catalog_fts 
-       WHERE food_reference_catalog_fts MATCH ? 
+       FROM food_reference_catalog 
+       WHERE food_reference_catalog name LIKE ? OR aliases LIKE ? 
        LIMIT ?`,
       [ftsMatch, limit]
     );
