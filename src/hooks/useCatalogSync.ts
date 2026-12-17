@@ -10,7 +10,7 @@ export function useCatalogSync() {
   const checkCount = async () => {
     try {
       const rows = await queryLocalRows<{ count: number }>(
-        "SELECT COUNT(*) as count FROM food_reference_catalog_fts"
+        "SELECT COUNT(*) as count FROM food_reference_catalog"
       );
       setCatalogCount(rows[0]?.count ?? 0);
     } catch {
