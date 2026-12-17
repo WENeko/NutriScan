@@ -207,6 +207,27 @@ export const FOOD_REFERENCE_TABLE: FoodReference[] = [
   ref("pates_cuites", "Pâtes cuites", ["pates cuites", "cooked pasta"],
     [131, 5, 25, 1.1],
     { fiber: 1.8, sodium_mg: 1, potassium_mg: 44, magnesium_mg: 18, calcium_mg: 7, iron_mg: 0.5, zinc_mg: 0.5, vitamin_b9_mcg: 7 }),
+  ref("lentilles_cuites", "Lentilles cuites", ["lentilles cuites", "lentilles", "cooked lentils"],
+    [116, 9, 20, 0.4],
+    { fiber: 7.9, sodium_mg: 2, potassium_mg: 369, magnesium_mg: 36, calcium_mg: 19, iron_mg: 3.3, zinc_mg: 1.3, vitamin_b9_mcg: 181 }),
+  ref("quinoa_cuit", "Quinoa cuit", ["quinoa cuit", "cooked quinoa"],
+    [120, 4.4, 21.3, 1.9],
+    { fiber: 2.8, sodium_mg: 7, potassium_mg: 172, magnesium_mg: 64, calcium_mg: 17, iron_mg: 1.5, zinc_mg: 1.1, vitamin_b9_mcg: 42 }),
+  ref("pois_chiches_crus", "Pois chiches crus", ["pois chiches crus", "chickpeas raw"],
+    [364, 19.3, 60.6, 6],
+    { fiber: 17.4, sodium_mg: 24, potassium_mg: 875, magnesium_mg: 115, calcium_mg: 105, iron_mg: 6.2, zinc_mg: 3.4, vitamin_b9_mcg: 557 }),
+  ref("pois_chiches_cuits", "Pois chiches cuits", ["pois chiche", "pois chiches", "pois chiches cuits", "cooked chickpeas"],
+    [164, 8.9, 27.4, 2.6],
+    { fiber: 7.6, sodium_mg: 7, potassium_mg: 291, magnesium_mg: 48, calcium_mg: 49, iron_mg: 2.9, zinc_mg: 1.5, vitamin_b9_mcg: 172 }),
+  ref("haricots_rouges_crus", "Haricots rouges crus", ["haricots rouges crus", "red kidney beans raw"],
+    [333, 23.6, 60, 0.8],
+    { fiber: 15.2, sodium_mg: 12, potassium_mg: 1359, magnesium_mg: 138, calcium_mg: 83, iron_mg: 6.7, zinc_mg: 2.8, vitamin_b9_mcg: 394 }),
+  ref("haricots_rouges_cuits", "Haricots rouges cuits", ["haricot rouge", "haricots rouges", "haricots rouges cuits", "cooked red kidney beans"],
+    [127, 8.7, 22.8, 0.5],
+    { fiber: 6.4, sodium_mg: 2, potassium_mg: 405, magnesium_mg: 45, calcium_mg: 35, iron_mg: 2.9, zinc_mg: 1, vitamin_b9_mcg: 130 }),
+  ref("haricots_blancs_cuits", "Haricots blancs cuits", ["haricot blanc", "haricots blancs", "haricots blancs cuits", "cooked white beans"],
+    [139, 9.7, 25.1, 0.5],
+    { fiber: 6.3, sodium_mg: 16, potassium_mg: 390, magnesium_mg: 63, calcium_mg: 90, iron_mg: 3.7, zinc_mg: 1.4, vitamin_b9_mcg: 102 }),
 ];
 
 /** Normalise une chaîne : minuscule, sans accent, sans ponctuation. */
@@ -220,13 +241,24 @@ export function normalizeName(s: string): string {
     .trim();
 }
 
-/** Aliments féculents dont un poids texte est considéré comme CRU par défaut. */
-const RAW_BY_DEFAULT = new Set(["pates_crues", "riz_cru", "quinoa_cru", "lentilles_crues"]);
+/** Aliments féculents et légumineuses dont un poids texte est considéré comme CRU par défaut. */
+const RAW_BY_DEFAULT = new Set([
+  "pates_crues",
+  "riz_cru",
+  "quinoa_cru",
+  "lentilles_crues",
+  "pois_chiches_crus",
+  "haricots_rouges_crus",
+]);
 
 /** Équivalents cuits pour une détection sur photo (l'aliment est vu cuit). */
 const COOKED_EQUIVALENT: Record<string, string> = {
   pates_crues: "pates_cuites",
   riz_cru: "riz_cuit",
+  quinoa_cru: "quinoa_cuit",
+  lentilles_crues: "lentilles_cuites",
+  pois_chiches_crus: "pois_chiches_cuits",
+  haricots_rouges_crus: "haricots_rouges_cuits",
 };
 
 export function isRawByDefault(id: string): boolean {
