@@ -14,9 +14,7 @@ export async function searchLocalFoodCatalog(
   const cleanQuery = query.trim().replace(/['"*]/g, "");
   if (!cleanQuery) return [];
 
-  // Recherche FTS5 par préfixe sur chaque mot
-  const tokens = cleanQuery.split(/\s+/).filter(Boolean);
-  const ftsMatch = tokens.map((t) => `"${t}"*`).join(" ");
+  const likePattern = `%${cleanQuery}%`;
 
   try {
     const rows = await queryLocalRows<{
@@ -27,10 +25,11 @@ export async function searchLocalFoodCatalog(
     }>(
       `SELECT id, source, name, per100_json 
        FROM food_reference_catalog 
-       WHERE food_reference_catalog name LIKE ? OR aliases LIKE ? 
+       WHERE name LIKE ? OR aliases LIKE ? 
        LIMIT ?`,
-      [ftsMatch, limit]
+      [likePattern, likePattern, limit]
     );
+
 
     return rows.map((r) => ({
       id: r.id,
