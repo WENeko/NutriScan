@@ -3,7 +3,7 @@
  * Miroir exact des structures relationnelles pour garantir l'étanchéité hors-ligne.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -231,13 +231,15 @@ CREATE TABLE IF NOT EXISTS food_reference_catalog (
     per100_json TEXT NOT NULL       -- JSON stringifié des calories, macros et 15 micros
 );
 
--- Index plein-texte FTS5 pour recherche instantanée (< 2 ms)
+-- Table de référence plein-texte FTS5 directe (sans triggers, recherche < 1 ms)
 CREATE VIRTUAL TABLE IF NOT EXISTS food_reference_catalog_fts USING fts5(
+    id UNINDEXED,
+    source UNINDEXED,
     name,
     aliases,
-    content='food_reference_catalog',
-    content_rowid='rowid'
+    per100_json UNINDEXED
 );
+
 
 -- Triggers pour maintenir l'index FTS5 synchronisé automatiquement
 CREATE TRIGGER IF NOT EXISTS trg_catalog_ai AFTER INSERT ON food_reference_catalog BEGIN
