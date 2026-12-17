@@ -222,13 +222,15 @@ CREATE TABLE IF NOT EXISTS local_media (
   data_base64 TEXT NOT NULL
 );
 
--- Table de référence plein-texte FTS5 directe (sans triggers, recherche < 1 ms)
-CREATE VIRTUAL TABLE IF NOT EXISTS food_reference_catalog_fts USING fts5(
-    id UNINDEXED,
-    source UNINDEXED,
-    name,
-    aliases,
-    per100_json UNINDEXED
+CREATE TABLE IF NOT EXISTS food_reference_catalog (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  name TEXT NOT NULL,
+  aliases TEXT,
+  per100_json TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);
+CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source);
+
 
 `;
