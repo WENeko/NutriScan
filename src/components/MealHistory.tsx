@@ -3,6 +3,7 @@ import { format, isToday, isYesterday, isThisWeek, isThisMonth, isThisYear, star
 import { fr } from "date-fns/locale";
 import { Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical } from "lucide-react";
 import { MEAL_ACTIONS, useMealQuickActions } from "@/lib/mealCardActions";
+import { matchesSearch } from "@/utils/tolerant-search";
 
 import ReevaluateMealDialog from "./ReevaluateMealDialog";
 import {
@@ -279,12 +280,11 @@ const [searchQuery, setSearchQuery] = useState("");
     const list = (deletedMealIds.size ? meals.filter((m) => !deletedMealIds.has(m.id)) : meals)
       .map((m) => (editedMeals.has(m.id) ? { ...m, ...editedMeals.get(m.id)! } : m));
     if (!searchQuery.trim()) return list;
-    const q = searchQuery.toLowerCase();
     return list.filter((m) => {
-      const name = (m.meal_name || "").toLowerCase();
-      const date = format(new Date(m.timestamp), "EEEE d MMMM yyyy", { locale: fr }).toLowerCase();
+      const name = m.meal_name || "";
+      const date = format(new Date(m.timestamp), "EEEE d MMMM yyyy", { locale: fr });
       const items = itemNamesByMeal[m.id] || "";
-      return name.includes(q) || date.includes(q) || items.includes(q);
+      return matchesSearch(`${name} ${date} ${items}`, searchQuery);
     });
   }, [meals, searchQuery, itemNamesByMeal, deletedMealIds, editedMeals]);
 

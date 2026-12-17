@@ -6,6 +6,7 @@ import { readLocal as defaultReadLocal, BACKGROUND_REFRESH_TABLES, LOCAL_REFRESH
 const rowsSignature = (data: any) => JSON.stringify((Array.isArray(data) ? data : data ? [data] : []).map((r: any) => [r.id ?? r.meal_id, r.updated_at ?? null]).sort());
 import { mirrorRows, MIRRORED_TABLES, markMirrorFailure, patchLocalRows, upsertLocalRows, hasIdKey } from "./shadow-write";
 import { enqueueOutbox, outboxPending, type OutboxOp } from "./outbox";
+import { hasPendingWidgetWrites } from "./widget-outbox";
 
 /** Bulk imports and credentials keep the direct cloud path (no queued copies on the phone). */
 const CLOUD_DIRECT = new Set(["sport_activity_samples", "user_api_keys", "user_provider_keys"]);
@@ -52,8 +53,10 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                     if (BACKGROUND_REFRESH_TABLES.has(table) && !outboxPending() && Date.now() - (lastPull.get(pullKey) ?? 0) > 30_000) {
                       lastPull.set(pullKey, Date.now());
                       // Instant local display; non-blocking cloud pull mirrors new rows and asks screens to refresh once.
-                      void Promise.resolve(query).then(async (response: any) => {
-                        if (response?.error || !response?.data || outboxPending()) return;
+                      void (async () => {
+                        if (await hasPendingWidgetWrites()) return;
+                        const response = await query;
+                        if (response?.error || !response?.data || outboxPending() || await hasPendingWidgetWrites()) return;
                         const cloudRows = (Array.isArray(response.data) ? response.data : [response.data]).filter((r: any) => !pendingDeletes.has(String(r.id)));
                         const signature = rowsSignature(cloudRows);
                         const queryKey = `${table}:${JSON.stringify(calls)}`;
@@ -72,7 +75,7 @@ export function createCloudRepository<T extends { from: (...args: any[]) => any 
                           }
                           if (typeof window !== "undefined") window.dispatchEvent(new Event(LOCAL_REFRESHED_EVENT));
                         }
-                      }).catch(() => undefined);
+                      })().catch(() => undefined);
                     }
                     return local;
                   }

@@ -154,3 +154,9 @@
 - [x] Réunir lecture, écriture des repas et sources ; conserver les permissions appareil séparées et un renvoi santé
 - [ ] Tests ciblés et vérification de l’affichage
 - [ ] Valider les demandes natives sur Android — nouvel APK et appareil nécessaires
+
+## Widgets locaux et recherches — demande du 17 décembre
+- [ ] Duplication widget SQLite, totaux locaux et file durable indépendante du réseau
+- [ ] Recherche tolérante jours précédents et recherche de réglages du profil
+- [ ] Tests ciblés et vérification du parcours sur compte jetable
+- [ ] Validation native hors ligne sur Android — nouvel APK et téléphone nécessaires

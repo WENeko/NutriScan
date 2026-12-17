@@ -22,8 +22,8 @@ import java.util.UUID
  *
  * Un BroadcastReceiver (même avec goAsync) est tué au bout de quelques secondes :
  * c'était la cause du comportement aléatoire des boutons "Favoris rapides".
- * Le travail réseau est désormais exécuté dans un service au premier plan,
- * avec renouvellement du jeton et une nouvelle tentative en cas d'échec réseau / 401.
+ * Le repas et la réplication durable sont écrits dans la même transaction SQLite.
+ * Aucune connexion ni session réseau ne conditionne la duplication.
  */
 class QuickLogService : Service() {
 
@@ -84,46 +84,11 @@ class QuickLogService : Service() {
 
   /** Retourne null en cas de succès, sinon un détail d'erreur lisible. */
   private fun perform(app: Context, mealId: String): String? {
-    val stored = WidgetDataStore.auth(app)
-      ?: return "ouvre NutriScan une fois"
-
-    var auth = WidgetAuthRefresher.ensureFreshToken(app, stored)
-      ?: return "session expirée, ouvre NutriScan"
-
-    val bounds = localDayBounds()
-    val payload = JSONObject()
-      .put("favorite_meal_id", mealId)
-      .put("day_start", bounds.first)
-      .put("day_end", bounds.second)
-      .toString()
-    val url = "${auth.apiUrl}/functions/v1/quick-log-favorite"
-
-    var lastError: String? = null
-    // 3 tentatives : réseau instable (Wi-Fi qui se réveille) ou jeton rejeté.
-    for (attempt in 0 until 3) {
-      try {
-        val (code, body) = WidgetAuthRefresher.post(url, payload, auth)
-        if (code in 200..299) {
-          val newMealId = runCatching { JSONObject(body ?: "{}").optString("meal_id") }.getOrNull()
-          if (!newMealId.isNullOrBlank()) {
-            runCatching { writeToLocalDb(app, mealId, newMealId) }
-          }
-          applyTotals(app, body)
-          runCatching { writeToHealthConnect(app, body) }
-          return null
-        }
-        lastError = "HTTP $code"
-        if (code == 401 || code == 403) {
-          auth = WidgetAuthRefresher.forceRefresh(app, auth) ?: return "session expirée, ouvre NutriScan"
-          continue
-        }
-        if (code < 500) return lastError
-      } catch (t: Throwable) {
-        lastError = t.message ?: t.javaClass.simpleName
-      }
-      Thread.sleep(1200L * (attempt + 1))
-    }
-    return lastError ?: "réseau"
+    val body = writeToLocalDb(app, mealId, UUID.randomUUID().toString())
+    applyTotals(app, body)
+    // La validation et les widgets ne doivent jamais attendre Santé Connect.
+    Thread { runCatching { writeToHealthConnect(app, body) } }.start()
+    return null
   }
 
   /**
@@ -257,83 +222,99 @@ class QuickLogService : Service() {
    * Écrit le repas et ses ingrédients directement dans SQLite local (nutriscan_local.db)
    * pour un affichage instantané dès l'ouverture de l'application.
    */
-  private fun writeToLocalDb(app: Context, favoriteMealId: String, newMealId: String) {
+  private fun writeToLocalDb(app: Context, favoriteMealId: String, newMealId: String): String {
+    val owner = WidgetDataStore.userId(app)
+      ?: throw IllegalStateException("Ouvre NutriScan pour actualiser les favoris")
+    val dbFile = app.getDatabasePath("nutriscan_local.db")
+    if (!dbFile.exists()) throw IllegalStateException("Base locale indisponible")
+    val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null).apply { enableWriteAheadLogging() }
     try {
-      val dbFile = app.getDatabasePath("nutriscan_local.db")
-      if (!dbFile.exists()) return
-      val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null).apply {
-        enableWriteAheadLogging()
-      }
+      db.execSQL("CREATE TABLE IF NOT EXISTS local_widget_outbox (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, data_json TEXT NOT NULL)")
+      val totals = DoubleArray(4)
+      val fields = arrayOf("total_calories", "total_proteins", "total_carbs", "total_fats")
+      lateinit var newMeal: JSONObject
+      db.beginTransaction()
       try {
-        val favKey = JSONArray().put(favoriteMealId).toString()
-        var userId: String? = null
-        var mealJsonStr: String? = null
-
-        db.rawQuery(
-          "SELECT user_id, data_json FROM local_cloud_rows WHERE source_table = 'meals' AND record_key = ?",
-          arrayOf(favKey)
+        val favorite = db.rawQuery(
+          "SELECT data_json FROM local_cloud_rows WHERE source_table = 'meals' AND record_key = ? AND user_id = ?",
+          arrayOf(JSONArray().put(favoriteMealId).toString(), owner)
         ).use { cursor ->
-          if (cursor.moveToFirst()) {
-            userId = cursor.getString(0)
-            mealJsonStr = cursor.getString(1)
+          if (!cursor.moveToFirst()) throw IllegalStateException("Favori absent de la base locale")
+          JSONObject(cursor.getString(0))
+        }
+        val now = java.time.Instant.now()
+        val nowIso = now.toString()
+        newMeal = JSONObject(favorite.toString()).apply {
+          put("id", newMealId)
+          put("timestamp", nowIso)
+          put("parent_meal_id", favoriteMealId)
+          put("is_confirmed", true)
+          put("is_favorite", false)
+          put("source", "widget")
+          put("created_at", nowIso)
+          put("updated_at", nowIso)
+        }
+        fun saveRow(table: String, row: JSONObject, parent: String? = null) {
+          val values = ContentValues().apply {
+            put("source_table", table)
+            put("record_key", JSONArray().put(row.getString("id")).toString())
+            put("user_id", owner)
+            if (parent == null) putNull("parent_id") else put("parent_id", parent)
+            put("data_json", row.toString())
+          }
+          db.insertOrThrow("local_cloud_rows", null, values)
+        }
+        saveRow("meals", newMeal)
+        val items = JSONArray()
+        db.rawQuery(
+          "SELECT data_json FROM local_cloud_rows WHERE source_table = 'meal_items' AND parent_id = ? AND user_id = ?",
+          arrayOf(favoriteMealId, owner)
+        ).use { cursor ->
+          while (cursor.moveToNext()) {
+            val item = JSONObject(cursor.getString(0)).apply {
+              put("id", UUID.randomUUID().toString())
+              put("meal_id", newMealId)
+              if (has("created_at")) put("created_at", nowIso)
+            }
+            items.put(item)
+            saveRow("meal_items", item, newMealId)
           }
         }
-
-        if (userId == null || mealJsonStr == null) return
-
-        val nowIso = java.time.Instant.now().toString()
-        val newMealObj = JSONObject(mealJsonStr)
-        newMealObj.put("id", newMealId)
-        newMealObj.put("timestamp", nowIso)
-        newMealObj.put("parent_meal_id", favoriteMealId)
-        newMealObj.put("is_favorite", false)
-        newMealObj.put("source", "widget")
-        newMealObj.put("created_at", nowIso)
-        newMealObj.put("updated_at", nowIso)
-
-        val newMealKey = JSONArray().put(newMealId).toString()
-        val cvMeal = ContentValues().apply {
-          put("source_table", "meals")
-          put("record_key", newMealKey)
-          put("user_id", userId)
-          putNull("parent_id")
-          put("data_json", newMealObj.toString())
-        }
-
-        db.beginTransaction()
-        try {
-          db.insertWithOnConflict("local_cloud_rows", null, cvMeal, SQLiteDatabase.CONFLICT_REPLACE)
-
-          db.rawQuery(
-            "SELECT data_json FROM local_cloud_rows WHERE source_table = 'meal_items' AND parent_id = ?",
-            arrayOf(favoriteMealId)
-          ).use { cursor ->
-            while (cursor.moveToNext()) {
-              val itemJsonStr = cursor.getString(0)
-              val newItemId = UUID.randomUUID().toString()
-              val itemObj = JSONObject(itemJsonStr)
-              itemObj.put("id", newItemId)
-              itemObj.put("meal_id", newMealId)
-              val cvItem = ContentValues().apply {
-                put("source_table", "meal_items")
-                put("record_key", JSONArray().put(newItemId).toString())
-                put("user_id", userId)
-                put("parent_id", newMealId)
-                put("data_json", itemObj.toString())
+        // La file reste dans SQLite jusqu'à confirmation distante ; mêmes UUID à chaque reprise.
+        val operations = JSONArray().put(JSONObject().put("table", "meals").put("payload", JSONArray().put(newMeal)))
+        if (items.length() > 0) operations.put(JSONObject().put("table", "meal_items").put("payload", items))
+        db.insertOrThrow("local_widget_outbox", null, ContentValues().apply {
+          put("id", newMealId)
+          put("user_id", owner)
+          put("data_json", operations.toString())
+        })
+        // Copier aussi la photo hors ligne sans attendre le Cloud.
+        db.execSQL("INSERT OR REPLACE INTO local_media (meal_id, source_url, mime_type, data_base64) SELECT ?, source_url, mime_type, data_base64 FROM local_media WHERE meal_id = ?", arrayOf(newMealId, favoriteMealId))
+        val today = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        db.rawQuery("SELECT data_json FROM local_cloud_rows WHERE source_table = 'meals' AND user_id = ?", arrayOf(owner)).use { cursor ->
+          while (cursor.moveToNext()) {
+            val meal = JSONObject(cursor.getString(0))
+            val date = runCatching { java.time.OffsetDateTime.parse(meal.getString("timestamp")).atZoneSameInstant(zone).toLocalDate() }.getOrNull()
+            if (date == today && meal.optBoolean("is_confirmed", true)) {
+              fields.forEachIndexed { index, key ->
+                val value = meal.optDouble(key, 0.0)
+                if (value.isFinite()) totals[index] += value
               }
-              db.insertWithOnConflict("local_cloud_rows", null, cvItem, SQLiteDatabase.CONFLICT_REPLACE)
             }
           }
-          db.setTransactionSuccessful()
-        } finally {
-          db.endTransaction()
         }
-      } finally {
-        db.close()
-      }
-    } catch (t: Throwable) {
-      // Échec silencieux : le pull de synchronisation habituel prend le relais
-    }
+        db.setTransactionSuccessful()
+      } finally { db.endTransaction() }
+      val daily = JSONObject().put("calories", kotlin.math.round(totals[0]).toInt())
+        .put("proteins", kotlin.math.round(totals[1]).toInt()).put("carbs", kotlin.math.round(totals[2]).toInt())
+        .put("fats", kotlin.math.round(totals[3]).toInt())
+      val nutrition = JSONObject().put("calories", newMeal.optDouble("total_calories", 0.0))
+        .put("proteins", newMeal.optDouble("total_proteins", 0.0)).put("carbs", newMeal.optDouble("total_carbs", 0.0))
+        .put("fats", newMeal.optDouble("total_fats", 0.0))
+      return JSONObject().put("meal_id", newMealId).put("name", newMeal.optString("meal_name", "Repas"))
+        .put("meal", nutrition).put("daily_totals", daily).toString()
+    } finally { db.close() }
   }
   
 }

@@ -44,6 +44,7 @@ export interface WidgetAuth {
 
 
 export interface WidgetPayload {
+  user_id?: string;
   daily_summary: WidgetDailySummary;
   favorite_meals: WidgetFavoriteMeal[];
   theme?: WidgetTheme;

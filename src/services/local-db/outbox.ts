@@ -1,5 +1,6 @@
 import { supabase as client } from "@/integrations/supabase/client";
 import { mirrorRows, markMirrorFailure, recordKey } from "./shadow-write";
+import { flushWidgetWrites, hasPendingWidgetWrites } from "./widget-outbox";
 
 /** A cloud write waiting to be replicated. SQLite already holds the result; the cloud only follows. */
 export type OutboxOp = { table: string; op: "insert" | "upsert" | "update" | "delete"; payload?: any; options?: any; filters: [string, ...any[]][] };
@@ -25,6 +26,8 @@ export async function flushOutbox(source: any = client): Promise<void> {
   if (flushing) return;
   flushing = true;
   try {
+    // Replay native creates before app edits/deletes; both queues retain their own durable records.
+    if (!await flushWidgetWrites(source)) return;
     while (queue.length) {
       const { data } = await source.auth.getSession();
       if (!data?.session) break;
@@ -51,12 +54,14 @@ export async function flushOutbox(source: any = client): Promise<void> {
         if (stale.length || !outboxPending(o.table)) await mirrorRows(o.table, "save", rows);
       } catch { /* local copy stays authoritative */ }
     }
-  } catch { /* retried later */ } finally { flushing = false; }
-  if (queue.length && !timer) timer = setTimeout(() => { timer = undefined; void flushOutbox(); }, 30_000);
+  } catch { /* retried later */ } finally {
+    flushing = false;
+    if ((queue.length || await hasPendingWidgetWrites()) && !timer) timer = setTimeout(() => { timer = undefined; void flushOutbox(); }, 30_000);
+  }
 }
 
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => void flushOutbox());
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void flushOutbox(); });
-  if (queue.length) setTimeout(() => void flushOutbox(), 2_000);
+  setTimeout(() => void flushOutbox(), 2_000);
 }

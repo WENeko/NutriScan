@@ -528,6 +528,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
       const session = data.session;
       const token = session?.access_token;
       await syncWidgetData({
+        user_id: userId,
         daily_summary: {
           calories_consumed: Math.round(todayTotals.calories),
           calories_target: Math.round(goals.calories),
@@ -556,7 +557,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
           : undefined,
       });
     })();
-  }, [todayTotals, goals, favoriteMeals, colorsVersion]);
+  }, [todayTotals, goals, favoriteMeals, colorsVersion, userId]);
 
   // ---- Widgets : deep links (caméra / galerie / quick log / dashboard) ----
   const handleWidgetIntent = useCallback(async (intent: WidgetIntent) => {

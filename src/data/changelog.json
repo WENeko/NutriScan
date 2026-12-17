@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "id": "2026-12-17-local-widgets-settings-search",
+      "sections": [
+        { "title": "Widgets", "items": ["Duplication des favoris directement dans SQLite, même hors ligne, et actualisation locale des macros. Réplication durable indépendante, reprise à l’ouverture de l’application."] },
+        { "title": "Recherche", "items": ["Recherche des jours précédents tolérante aux accents, espaces et mots partiels ; recherche de réglages depuis Mon Profil."] }
+      ]
+    },
+    {
       "id": "2026-12-15-local-first-crud",
       "sections": [{ "title": "Stockage local", "items": ["Suppression et modification des repas instantanées sur le téléphone, synchronisées ensuite en arrière-plan ; enregistrement des aliments accéléré et fin des rechargements répétés de l’accueil."] }]
     },

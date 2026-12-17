@@ -135,6 +135,9 @@ object WidgetDataStore {
     )
   }
 
+  /** Identité locale explicite : aucun jeton réseau n'est nécessaire à la duplication. */
+  fun userId(context: Context): String? = root(context)?.optString("user_id")?.takeIf { it.isNotBlank() }
+
   fun theme(context: Context): Theme {
     val d = Theme()
     val o = root(context)?.optJSONObject("theme") ?: return d

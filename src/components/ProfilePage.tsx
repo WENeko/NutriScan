@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { searchSettings, type SettingsPage } from "@/utils/profile-settings-search";
+import { normalizeSearch } from "@/utils/tolerant-search";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -6,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
-import { Save, ArrowLeft, Calculator, Dumbbell, Bell, Palette, Info, HelpCircle, Sparkles, Sliders, FlaskConical, Plus, Loader2, User, Activity, Heart, Target, Settings, ChevronRight, RefreshCw, Droplets, Scale } from "lucide-react";
+import { Save, ArrowLeft, Calculator, Dumbbell, Bell, Palette, Info, HelpCircle, Sparkles, Sliders, FlaskConical, Plus, Loader2, User, Activity, Heart, Target, Settings, ChevronRight, RefreshCw, Droplets, Scale, Search, X } from "lucide-react";
 import SportPresetPicker from "./SportPresetPicker";
 import { useHasUpdate } from "@/services/appUpdate";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
@@ -178,6 +180,19 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
 
   // Sub-page navigation
   const [subPage, setSubPage] = useState<SubPage>(initialSubPage ?? null);
+  const [settingsQuery, setSettingsQuery] = useState("");
+  const [searchTarget, setSearchTarget] = useState("");
+  useEffect(() => {
+    if (!subPage || !searchTarget) return;
+    const heading = Array.from(document.querySelectorAll("main h2, main h3, main label"))
+      .find((node) => normalizeSearch(node.textContent ?? "").includes(normalizeSearch(searchTarget)));
+    const section = heading?.closest("section") ?? heading;
+    if (section) {
+      (section as HTMLElement).style.scrollMarginTop = "90px";
+      section.scrollIntoView({ block: "start" });
+    }
+    setSearchTarget("");
+  }, [subPage, searchTarget]);
   const hasUpdate = useHasUpdate();
 
   // Health Connect sync state
@@ -588,6 +603,26 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
         {/* ============ HUB ============ */}
         {subPage === null && (
           <>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input aria-label="Rechercher un réglage" placeholder="Rechercher un réglage…" value={settingsQuery}
+                onChange={(e) => setSettingsQuery(e.target.value)} className="pl-10 pr-10 rounded-xl" />
+              {settingsQuery && <button aria-label="Effacer la recherche" onClick={() => setSettingsQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2"><X className="w-4 h-4" /></button>}
+            </div>
+            {settingsQuery.trim() && (
+              <div className="space-y-2" aria-label="Résultats des réglages">
+                {searchSettings(settingsQuery).map((item) => (
+                  <button key={`${item.page}-${item.label}`} className="w-full bg-card rounded-xl p-4 text-left shadow-card"
+                    onClick={() => { setSubPage(item.page as SettingsPage); setSearchTarget(item.label); }}>
+                    <span className="block text-sm font-semibold">{item.label}</span>
+                    <span className="block text-xs text-muted-foreground">{PAGE_TITLES[item.page]}</span>
+                  </button>
+                ))}
+                {!searchSettings(settingsQuery).length && <p className="text-sm text-muted-foreground" role="status">Aucun réglage trouvé.</p>}
+              </div>
+            )}
+            {!settingsQuery.trim() && (
             <div className="space-y-3">
               {hubItems.map((item, idx) => {
                 const Icon = item.icon;
@@ -620,6 +655,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
                 );
               })}
             </div>
+            )}
 
             <Button
               onClick={handleSave}
