@@ -1,10 +1,10 @@
 {
-    "ciqual": {
+  "ciqual": {
     "name": "ANSES CIQUAL",
     "page": "https://doi.org/10.57745/RDMHWY",
     "license": "Etalab-2.0",
     "attribution": "Anses. Table de composition nutritionnelle des aliments Ciqual.",
-    "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/:persistentId?persistentId=doi:10.57745/RPWYZD",
+    "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/:persistentId?persistentId=doi:10.57745/RPWYZD"
   },
   "fsvo": {
     "name": "FSVO / OSAV — Swiss Food Composition Database",
