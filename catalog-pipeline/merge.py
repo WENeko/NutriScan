@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate before publication, retain previous working sources after upstream failures."""
 import argparse
+import gzip
 import json
 import shutil
 from datetime import datetime, timezone
@@ -17,7 +18,6 @@ def verify_source(entry, directory):
         data = (directory / filename).read_bytes()
         if len(data) != chunk['bytes'] or digest(data) != chunk['sha256']:
             raise ValueError('Checksum mismatch: ' + filename)
-        import gzip
         items = json.loads(gzip.decompress(data))
         if len(items) != chunk['count']:
             raise ValueError('Chunk count mismatch')
@@ -34,7 +34,7 @@ def merge(input_dir, output_dir, repository, previous=None):
     failures, changed = [], []
     base = f'https://raw.githubusercontent.com/{repository}/catalogs-dist/'
     for source in ('ciqual', 'fsvo', 'usda', 'tfda', 'dsld', 'off'):
-        matches = list(root.rglob(source + '-manifest.json'))
+        matches = sorted(root.rglob(source + '-manifest.json'))
         if not matches:
             failures.append(source + ': import failed or absent; previous version retained if available')
             continue
@@ -46,16 +46,20 @@ def merge(input_dir, output_dir, repository, previous=None):
                 raise ValueError('More than 30% of records lost; manual investigation required')
             if not previous_entry or previous_entry['revision'] != entry['revision']:
                 changed.append(source)
-                for chunk in entry['chunks']:
-                    shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
             for chunk in entry['chunks']:
+                shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
                 chunk['url'] = base + chunk['file']
             entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
             sources[source] = entry
         except Exception as error:
             failures.append(source + ': ' + str(error))
-    manifest = {'schemaVersion': 1, 'generatedAt': datetime.now(timezone.utc).isoformat(),
-                'sources': sources, 'errors': failures, 'changedSources': changed}
+    manifest = {
+        'schemaVersion': 1,
+        'generatedAt': datetime.now(timezone.utc).isoformat(),
+        'sources': sources,
+        'errors': failures,
+        'changedSources': changed,
+    }
     (out / 'manifest.json').write_bytes(canonical(manifest))
     return manifest
 
@@ -72,3 +76,4 @@ if __name__ == '__main__':
     print(json.dumps({'changed': result['changedSources'], 'errors': result['errors']}))
     if not result['sources']:
         raise SystemExit('No valid catalogue to publish')
+        
