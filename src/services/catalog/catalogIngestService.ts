@@ -49,28 +49,100 @@ export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promis
 }
 
 
+const GITHUB_REPO = "WENeko/NutriScan";
+const CATALOG_BASE_URL = `https://github.com/${GITHUB_REPO}/releases/download/nutrition-catalogs`;
+
+export interface CatalogManifestChunk {
+  file: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  count: number;
+}
+
+export interface CatalogManifestSource {
+  name: string;
+  source: string;
+  revision: string;
+  count: number;
+  chunks: CatalogManifestChunk[];
+}
+
+export interface CatalogManifest {
+  schemaVersion: number;
+  generatedAt: string;
+  sources: Record<string, CatalogManifestSource>;
+}
+
 /**
- * Télécharge et synchronise la base CIQUAL officielle en tâche de fond.
+ * Décompresse un flux gzip en tableau JSON d'aliments normalisés.
  */
-export async function syncCiqualSource(onProgress?: IngestProgressCallback): Promise<number> {
-  // Téléchargement du JSON normalisé pré-compilé de CIQUAL (hébergé sur CDN ou Edge Storage)
-  const response = await fetch("https://data.nutriscan.app/catalog/ciqual.json", {
-    headers: { "Accept": "application/json" }
-  });
-
-  if (!response.ok) throw new Error(`Erreur réseau CIQUAL: ${response.status}`);
-
-  const rawItems: NormalizedCatalogItem[] = await response.json();
-  const total = rawItems.length;
-  const chunkSize = 200;
-
-  for (let i = 0; i < total; i += chunkSize) {
-    const chunk = rawItems.slice(i, i + chunkSize);
-    await insertCatalogBatch(chunk);
-    onProgress?.("ciqual", Math.min(i + chunkSize, total), total);
-    // Cède la main au thread principal pour préserver les animations à 60 FPS
-    await new Promise((r) => setTimeout(r, 10));
+async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogItem[]> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Échec téléchargement pack (${response.status})`);
   }
 
-  return total;
+  // Utilise DecompressionStream standard du navigateur/WebView
+  if (typeof DecompressionStream !== "undefined" && response.body) {
+    const ds = new DecompressionStream("gzip");
+    const decompressedStream = response.body.pipeThrough(ds);
+    const text = await new Response(decompressedStream).text();
+    return JSON.parse(text);
+  }
+
+  // Repli si le serveur a déjà décompressé la réponse
+  return response.json();
 }
+
+/**
+ * Télécharge et synchronise les sources nutritionnelles officielles depuis les releases GitHub.
+ */
+export async function syncCatalogSources(
+  sourcesToSync: string[] = ["ciqual", "fsvo"],
+  onProgress?: IngestProgressCallback
+): Promise<number> {
+  const manifestRes = await fetch(`${CATALOG_BASE_URL}/manifest.json`, {
+    headers: { Accept: "application/json" },
+  });
+
+  if (!manifestRes.ok) {
+    throw new Error(
+      `Impossible de joindre le catalogue (statut ${manifestRes.status}). Vérifiez qu'une release 'nutrition-catalogs' existe sur GitHub.`
+    );
+  }
+
+  const manifest: CatalogManifest = await manifestRes.json();
+  let grandTotalInserted = 0;
+
+  for (const sourceKey of sourcesToSync) {
+    const sourceMeta = manifest.sources?.[sourceKey];
+    if (!sourceMeta || !sourceMeta.chunks?.length) continue;
+
+    const totalSourceItems = sourceMeta.count;
+    let sourceProcessed = 0;
+
+    for (const chunk of sourceMeta.chunks) {
+      const chunkUrl = chunk.url || `${CATALOG_BASE_URL}/${chunk.file}`;
+      const items = await fetchAndDecompressGzip(chunkUrl);
+
+      const chunkSize = 200;
+      for (let i = 0; i < items.length; i += chunkSize) {
+        const batch = items.slice(i, i + chunkSize);
+        await insertCatalogBatch(batch);
+        sourceProcessed += batch.length;
+        grandTotalInserted += batch.length;
+
+        onProgress?.(sourceKey, sourceProcessed, totalSourceItems);
+        // Cède le thread UI pour garder une interface fluide
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+  }
+
+  return grandTotalInserted;
+}
+
+// Conserve l'ancien nom pour rétrocompatibilité
+export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
+  syncCatalogSources(["ciqual"], onProgress);
