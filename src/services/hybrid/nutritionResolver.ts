@@ -16,7 +16,11 @@
 import { appLogger } from "@/services/appLogger";
 import { supabase } from "@/integrations/supabase/client";
 import { runLocalIntentChat } from "@/services/localAiBridge";
-import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
+import {
+  NUTRIENTS_STD_LIST,
+  computeAtwaterEnergy,
+  computeNetCarbs,
+} from "@/utils/nutrition-logic";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { extractOffNutrients, OFF_MACRO_DEFS } from "../../../supabase/functions/_shared/offNutrients";
@@ -40,7 +44,9 @@ export interface ResolvedFoodItem {
   calories: number;
   proteins: number;
   carbs: number;
+  net_carbs?: number;
   fats: number;
+  
   /** Micros standards + custom, pour le poids estimé. */
   [nutrientKey: string]: any;
   /** Origine des données (diagnostic / affichage). */
@@ -323,10 +329,28 @@ export async function resolveFoodItem(query: FoodQuery, opts: ResolveOptions = {
 
   if (per100) {
     const scaled = scalePer100(per100, weightG, ["calories", "proteins", "carbs", "fats", ...allKeys]);
-    item.calories = Math.round(scaled.calories || 0);
     item.proteins = round1(scaled.proteins || 0);
     item.carbs = round1(scaled.carbs || 0);
     item.fats = round1(scaled.fats || 0);
+
+    // Énergie officielle prioritaire (facteurs Atwater spécifiques) ; fallback 4P+4G+9L (+fibres/polyols)
+    if (scaled.calories != null && scaled.calories > 0) {
+      item.calories = Math.round(scaled.calories);
+    } else {
+      item.calories = computeAtwaterEnergy({
+        proteins: item.proteins,
+        carbs: item.carbs,
+        fats: item.fats,
+        fiber: scaled.fiber,
+        polyols: scaled.polyols,
+      });
+    }
+
+    // Glucides nets selon convention de la source (USDA/TFDA déduisent les fibres, CIQUAL/FSVO déjà nets)
+    const convention = (per100 as any).carbohydrateConvention || (source === "usda" ? "total_by_difference" : "available");
+    item.net_carbs = computeNetCarbs(item.carbs, scaled.fiber, scaled.polyols, convention);
+
+    // Règle stricte 0 vs ND : seuls les nutriments explicitement mesurés sont renseignés
     for (const k of allKeys) {
       if (scaled[k] != null) item[k] = scaled[k];
     }
