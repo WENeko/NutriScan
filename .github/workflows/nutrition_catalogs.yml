@@ -47,8 +47,20 @@ jobs:
       - name: Build CIQUAL pack
         id: build_ciqual
         continue-on-error: true
+        env:
+          CIQUAL_URL: ${{ vars.CIQUAL_URL }}
         run: |
-          python3 catalog-pipeline/catalogs.py --source ciqual --output /tmp/catalogs-raw/ciqual
+          if [ -n "${{ vars.CIQUAL_FRAGMENTS_URL }}" ]; then
+            curl -fsSL "${{ vars.CIQUAL_FRAGMENTS_URL }}" -o /tmp/ciqual-fragments.zip
+            python3 catalog-pipeline/catalogs.py \
+              --source ciqual \
+              --input /tmp/ciqual-fragments.zip \
+              --output /tmp/catalogs-raw/ciqual
+          else
+            python3 catalog-pipeline/catalogs.py \
+              --source ciqual \
+              --output /tmp/catalogs-raw/ciqual
+          fi
 
       - name: Fallback CIQUAL pack from previous release
         if: steps.build_ciqual.outcome != 'success'
