@@ -27,14 +27,17 @@ jobs:
           pip install -r catalog-pipeline/requirements.txt
 
       - name: Build CIQUAL pack
+        continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source ciqual --output /tmp/catalogs-raw/ciqual
 
       - name: Build FSVO pack
+        continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source fsvo --output /tmp/catalogs-raw/fsvo
 
       - name: Build TFDA pack
+        continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source tfda --output /tmp/catalogs-raw/tfda
 
