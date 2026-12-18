@@ -13,9 +13,16 @@ from nutrients import FDC, OFF, PREFERENCE, TFDA, convert, label_key, label_unit
 
 
 def record(source, identity, name, values, **extra):
-    return {'id': f'{source}:{identity}', 'source': source, 'name': str(name).strip(),
-            'aliases': [], 'kind': 'food', 'basis': {'quantity': 100, 'unit': 'g'},
-            'per100': values, **extra}
+    return {
+        'id': f'{source}:{identity}',
+        'source': source,
+        'name': str(name).strip(),
+        'aliases': [],
+        'kind': 'food',
+        'basis': {'quantity': 100, 'unit': 'g'},
+        'per100': values,
+        **extra,
+    }
 
 
 def workbook(path, source):
@@ -24,7 +31,11 @@ def workbook(path, source):
     try:
         for sheet in w:
             header = None
+            id_i = name_i = -1
+            fields = []
             for row in sheet.values:
+                if not row:
+                    continue
                 if header is None:
                     h = [text(x) for x in row]
                     ids = ['alim_code', 'id']
@@ -39,32 +50,42 @@ def workbook(path, source):
                         raise ValueError(f'{source}: unrecognised nutrient columns')
                     found = True
                     continue
+                if len(row) <= max(id_i, name_i):
+                    continue
                 if row[id_i] is None or not row[name_i]:
                     continue
                 values, flags = {}, {}
                 for i, key, unit in fields:
-                    if not key or not unit or key in values:
+                    if not key or not unit or key in values or i >= len(row):
                         continue
                     v = convert(row[i], unit, key)
                     if v is not None:
                         values[key] = v
-                        if source == 'fsvo' and i + 1 < len(row) and re.search('estimat|schatz', text(row[i+1])):
+                        if source == 'fsvo' and i + 1 < len(row) and re.search('estimat|schatz', text(row[i + 1])):
                             flags[key] = 'estimated'
                     elif row[i] not in (None, '', '-'):
                         flags[key] = 'unquantified'
                 aliases = []
                 for i, h in enumerate(header):
-                    if text(h) in ('synonyms', 'synonyme', 'synonymes', 'alim_nom_eng') and row[i]:
+                    if i < len(row) and text(h) in ('synonyms', 'synonyme', 'synonymes', 'alim_nom_eng') and row[i]:
                         aliases.extend(re.split('[;|]', str(row[i])))
                 basis = {'quantity': 100, 'unit': 'g'}
                 for i, h in enumerate(header):
-                    if text(h) in ('matrix unit', 'bezugseinheit') and 'ml' in text(row[i]):
+                    if i < len(row) and text(h) in ('matrix unit', 'bezugseinheit') and 'ml' in text(row[i]):
                         basis['unit'] = 'ml'
                 identity = str(row[id_i])
                 if source == 'fsvo':
                     identity = ('b' if re.search('brand|marken', sheet.title, re.I) else 'g') + identity
-                yield record(source, identity, row[name_i], values, aliases=[s.strip() for s in aliases if s.strip()],
-                             basis=basis, nutrientFlags=flags, carbohydrateConvention='available')
+                yield record(
+                    source,
+                    identity,
+                    row[name_i],
+                    values,
+                    aliases=[s.strip() for s in aliases if s and s.strip()],
+                    basis=basis,
+                    nutrientFlags=flags,
+                    carbohydrateConvention='available',
+                )
         if not found:
             raise ValueError(f'{source}: food header not found')
     finally:
@@ -87,9 +108,16 @@ def usda_food(food):
                 flags[key] = 'source-atwater'
             else:
                 flags.pop(key, None)
-    return record('usda', food['fdcId'], food['description'], values, nutrientFlags=flags,
-                  carbohydrateConvention='total_including_fiber', sourceVersion=food.get('publicationDate'),
-                  servings=food.get('foodPortions', []))
+    return record(
+        'usda',
+        food['fdcId'],
+        food['description'],
+        values,
+        nutrientFlags=flags,
+        carbohydrateConvention='total_including_fiber',
+        sourceVersion=food.get('publicationDate'),
+        servings=food.get('foodPortions', []),
+    )
 
 
 def usda(path):
@@ -99,7 +127,6 @@ def usda(path):
             raise ValueError('USDA: JSON missing from archive')
         for name in files:
             with z.open(name) as f:
-                # Discover the top-level array without loading the whole dataset.
                 prefix = next((p for p, event, _ in ijson.parse(f) if event == 'start_array'), None)
             if prefix is None:
                 raise ValueError('USDA: array missing')
@@ -131,8 +158,14 @@ def tfda(path):
                             name += ', raw'
                         elif re.search('樣品狀態:\\s*熟', description):
                             name += ', cooked'
-                    foods[identity] = record('tfda', identity, name, {}, aliases=[row['樣品名稱'], *english[1:]],
-                                             carbohydrateConvention='total_including_fiber')
+                    foods[identity] = record(
+                        'tfda',
+                        identity,
+                        name,
+                        {},
+                        aliases=[row['樣品名稱'], *english[1:]],
+                        carbohydrateConvention='total_including_fiber',
+                    )
                 food = foods[identity]
                 item = row['分析項'].strip()
                 key = TFDA.get(item)
@@ -154,7 +187,6 @@ def dsld_label(label):
     serving = next((s for s in label.get('servingSizes', []) if s.get('order') == 1), {})
     quantity = number(serving.get('minQuantity'))
     unit = serving.get('unit')
-    # Preserve label amounts per serving. Capsules are never treated as grams.
     ingredients, per_serving = [], {}
     stack = list(label.get('ingredientRows', []))
     while stack:
@@ -169,14 +201,27 @@ def dsld_label(label):
             v = convert(q.get('quantity'), q.get('unit', ''), key) if q.get('operator') in (None, '=') else None
             if v is not None and key not in per_serving:
                 per_serving[key] = v
-        ingredients.append({'name': name, 'amount': number(q.get('quantity')), 'unit': q.get('unit'),
-                            'operator': q.get('operator'), 'category': row.get('category'),
-                            'forms': row.get('forms', [])})
-    return {'id': f"dsld:{label['id']}", 'source': 'dsld', 'name': label['fullName'],
-            'aliases': [], 'brand': label.get('brandName'), 'kind': 'supplement',
-            'basis': {'quantity': quantity, 'unit': unit}, 'perServing': per_serving,
-            'ingredients': ingredients, 'barcode': label.get('upcSku'),
-            'sourceUrl': f"https://dsld.od.nih.gov/label/{label['id']}"}
+        ingredients.append({
+            'name': name,
+            'amount': number(q.get('quantity')),
+            'unit': q.get('unit'),
+            'operator': q.get('operator'),
+            'category': row.get('category'),
+            'forms': row.get('forms', []),
+        })
+    return {
+        'id': f"dsld:{label['id']}",
+        'source': 'dsld',
+        'name': label['fullName'],
+        'aliases': [],
+        'brand': label.get('brandName'),
+        'kind': 'supplement',
+        'basis': {'quantity': quantity, 'unit': unit},
+        'perServing': per_serving,
+        'ingredients': ingredients,
+        'barcode': label.get('upcSku'),
+        'sourceUrl': f"https://dsld.od.nih.gov/label/{label['id']}",
+    }
 
 
 def dsld(path):
@@ -197,7 +242,7 @@ def off_food(product):
     n = product.get('nutriments', {})
     values = {}
     for field, key in OFF.items():
-        unit = 'kcal' if field == 'energy-kcal' else 'g'  # OFF canonical *_100g masses are grams.
+        unit = 'kcal' if field == 'energy-kcal' else 'g'
         v = convert(n.get(field + '_100g'), unit, key)
         if v is not None:
             values[key] = v
@@ -207,17 +252,33 @@ def off_food(product):
         if kj is not None:
             values['calories'] = kj / 4.184
             flags['calories'] = 'derived_from_kj'
-    return record('off', product['code'], product.get('product_name_fr') or product.get('product_name'), values,
-                  aliases=[product.get('product_name_en', '')], brand=product.get('brands'),
-                  barcode=product['code'], carbohydrateConvention='source_label_unspecified',
-                  nutrientFlags=flags, sourceVersion=product.get('last_modified_t'))
+    en_name = product.get('product_name_en')
+    aliases = [en_name.strip()] if isinstance(en_name, str) and en_name.strip() else []
+    return record(
+        'off',
+        product['code'],
+        product.get('product_name_fr') or product.get('product_name'),
+        values,
+        aliases=aliases,
+        brand=product.get('brands'),
+        barcode=product['code'],
+        carbohydrateConvention='source_label_unspecified',
+        nutrientFlags=flags,
+        sourceVersion=product.get('last_modified_t'),
+    )
 
 
 def off(path, countries):
     with gzip.open(path, 'rt', encoding='utf-8') as f:
         for line in f:
-            product = json.loads(line)
+            if not line.strip():
+                continue
+            try:
+                product = json.loads(line)
+            except json.JSONDecodeError:
+                continue
             if countries and not set(product.get('countries_tags', [])).intersection(countries):
                 continue
             if product.get('code') and (product.get('product_name_fr') or product.get('product_name')):
                 yield off_food(product)
+        
