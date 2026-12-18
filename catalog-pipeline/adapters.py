@@ -136,49 +136,96 @@ def usda(path):
                         yield usda_food(food)
 
 
+def _tfda_rows_from_json(path):
+    payload = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for key in ('records', 'data', 'items', 'results'):
+            if isinstance(payload.get(key), list):
+                return payload[key]
+    raise ValueError('TFDA: unsupported JSON structure')
+
+
+def _tfda_ingest_rows(rows):
+    foods = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        identity = str(row.get('整合編號') or '').strip()
+        if not identity:
+            continue
+        if identity not in foods:
+            raw_en = str(row.get('樣品英文名稱') or '')
+            english = [s.strip() for s in raw_en.split(';') if s.strip()]
+            zh_name = str(row.get('樣品名稱') or '').strip()
+            name = english[0] if english else zh_name
+            if not name:
+                continue
+            if english and not re.search(r'\b(raw|cooked|boiled|fried|dried|steamed|baked)\b', name, re.I):
+                description = str(row.get('內容物描述') or '')
+                if re.search('樣品狀態:\\s*生', description):
+                    name += ', raw'
+                elif re.search('樣品狀態:\\s*熟', description):
+                    name += ', cooked'
+            aliases = [a for a in (zh_name, *english[1:]) if a]
+            foods[identity] = record(
+                'tfda',
+                identity,
+                name,
+                {},
+                aliases=aliases,
+                carbohydrateConvention='total_including_fiber',
+            )
+        food = foods[identity]
+        item = str(row.get('分析項') or '').strip()
+        key = TFDA.get(item)
+        if not key:
+            continue
+        unit = str(row.get('含量單位') or '').strip()
+        v = convert(row.get('每100克含量'), unit, key)
+        if v is not None and (key not in food['per100'] or item == '修正熱量'):
+            food['per100'][key] = v
+    return foods.values()
+
+
 def tfda(path):
-    z = zipfile.ZipFile(path) if zipfile.is_zipfile(path) else None
-    try:
-        raw = z.open(next(n for n in z.namelist() if n.endswith('.csv'))) if z else open(path, 'rb')
-        foods = {}
-        with io.TextIOWrapper(raw, encoding='utf-8-sig') as f:
-            reader = csv.DictReader(f)
-            if not {'整合編號', '樣品名稱', '分析項', '每100克含量'}.issubset(reader.fieldnames or []):
-                raise ValueError('TFDA: unsupported CSV columns')
-            for row in reader:
-                identity = row['整合編號'].strip()
-                if not identity:
-                    continue
-                if identity not in foods:
-                    english = [s.strip() for s in row.get('樣品英文名稱', '').split(';') if s.strip()]
-                    name = english[0] if english else row['樣品名稱']
-                    if english and not re.search(r'\b(raw|cooked|boiled|fried|dried|steamed|baked)\b', name, re.I):
-                        description = row.get('內容物描述', '')
-                        if re.search('樣品狀態:\\s*生', description):
-                            name += ', raw'
-                        elif re.search('樣品狀態:\\s*熟', description):
-                            name += ', cooked'
-                    foods[identity] = record(
-                        'tfda',
-                        identity,
-                        name,
-                        {},
-                        aliases=[row['樣品名稱'], *english[1:]],
-                        carbohydrateConvention='total_including_fiber',
-                    )
-                food = foods[identity]
-                item = row['分析項'].strip()
-                key = TFDA.get(item)
-                if not key:
-                    continue
-                unit = row.get('含量單位', '').strip()
-                v = convert(row['每100克含量'], unit, key)
-                if v is not None and (key not in food['per100'] or item == '修正熱量'):
-                    food['per100'][key] = v
-        yield from foods.values()
-    finally:
-        if z:
-            z.close()
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            csv_name = next((n for n in z.namelist() if n.lower().endswith('.csv')), None)
+            if csv_name:
+                with z.open(csv_name) as raw:
+                    with io.TextIOWrapper(raw, encoding='utf-8-sig') as f:
+                        reader = csv.DictReader(f)
+                        if not {'整合編號', '樣品名稱', '分析項', '每100克含量'}.issubset(reader.fieldnames or []):
+                            raise ValueError('TFDA: unsupported CSV columns')
+                        yield from _tfda_ingest_rows(reader)
+                return
+            json_name = next((n for n in z.namelist() if n.lower().endswith('.json')), None)
+            if json_name:
+                with z.open(json_name) as raw:
+                    payload = json.loads(raw.read().decode('utf-8-sig'))
+                rows = payload if isinstance(payload, list) else next(
+                    (payload[k] for k in ('records', 'data', 'items', 'results') if isinstance(payload.get(k), list)),
+                    None,
+                )
+                if rows is None:
+                    raise ValueError('TFDA: unsupported JSON structure in archive')
+                yield from _tfda_ingest_rows(rows)
+                return
+            raise ValueError('TFDA: no CSV or JSON found in archive')
+
+    raw_bytes = Path(path).read_bytes()
+    stripped = raw_bytes.lstrip()
+    if stripped.startswith((b'[', b'{')):
+        yield from _tfda_rows_from_json(path)
+        return
+
+    with io.TextIOWrapper(io.BytesIO(raw_bytes), encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        if not {'整合編號', '樣品名稱', '分析項', '每100克含量'}.issubset(reader.fieldnames or []):
+            raise ValueError('TFDA: unsupported CSV columns')
+        yield from _tfda_ingest_rows(reader)
 
 
 def dsld_label(label):
@@ -281,4 +328,4 @@ def off(path, countries):
                 continue
             if product.get('code') and (product.get('product_name_fr') or product.get('product_name')):
                 yield off_food(product)
-        
+                          
