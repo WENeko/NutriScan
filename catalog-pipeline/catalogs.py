@@ -5,13 +5,14 @@ import gzip
 import hashlib
 import json
 import os
+import random
 import re
 import sqlite3
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from nutrients import UNITS
 ROOT = Path(__file__).resolve().parent
 SOURCES = json.loads((ROOT / 'sources.json').read_text())
 USER_AGENT = 'NutriScan-CatalogBuilder/1.0 (official open datasets; monthly refresh)'
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 def canonical(value):
@@ -41,66 +43,106 @@ class Links(HTMLParser):
             self.links.extend(v for k, v in attrs if k == 'href')
 
 
-def open_url(url):
+def open_url(url, max_attempts=5):
     if urllib.parse.urlparse(url).scheme != 'https':
         raise ValueError('HTTPS source required')
-    retry_statuses = {429, 500, 502, 503, 504}
-    for attempt in range(5):
+    for attempt in range(max_attempts):
         try:
             req = urllib.request.Request(
                 url,
                 headers={
                     'User-Agent': USER_AGENT,
-                    'Accept': 'application/json, application/octet-stream, */*',
+                    'Accept': 'application/json, text/html, application/octet-stream, */*',
                 },
             )
             return urllib.request.urlopen(req, timeout=90)
         except urllib.error.HTTPError as exc:
-            if exc.code not in retry_statuses or attempt == 4:
+            if exc.code not in RETRY_STATUSES or attempt == max_attempts - 1:
                 raise
             retry_after = exc.headers.get('Retry-After') if exc.headers else None
-            delay = float(retry_after) if (retry_after and retry_after.isdigit()) else min(60, 5 * (2 ** attempt))
+            if retry_after and retry_after.isdigit():
+                delay = min(120.0, float(retry_after))
+            else:
+                delay = min(60.0, 5.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
             time.sleep(delay)
         except Exception:
-            if attempt == 4:
+            if attempt == max_attempts - 1:
                 raise
-            time.sleep(min(60, 5 * (2 ** attempt)))
+            delay = min(60.0, 5.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
+            time.sleep(delay)
+
+
+def _fallback_urls(config):
+    urls = []
+    extra = config.get('fallbackUrls')
+    if isinstance(extra, list):
+        urls.extend(u for u in extra if isinstance(u, str) and u.strip())
+    direct = config.get('url')
+    if isinstance(direct, str) and direct.strip() and direct not in urls:
+        urls.append(direct)
+    return urls
 
 
 def discover(source):
     config = SOURCES[source]
     override = os.environ.get(source.upper() + '_URL')
     if override:
-        return override.split('|')
+        return [u.strip() for u in override.split('|') if u.strip()]
+
     if source == 'ciqual':
         # Discover the newest published French workbook within ANSES's official dataset.
         metadata = 'https://entrepot.recherche.data.gouv.fr/api/datasets/:persistentId/?persistentId=doi:10.57745/RDMHWY'
-        with open_url(metadata) as response:
-            data = json.load(response)
-        files = data['data']['latestVersion']['files']
-        candidates = [f['dataFile'] for f in files if re.search(r'ciqual.*FR.*\.xlsx$', f['dataFile']['filename'], re.I)]
-        if not candidates:
-            raise ValueError('CIQUAL: official French workbook not found')
-        chosen = sorted(candidates, key=lambda f: f['filename'])[-1]
-        return ['https://entrepot.recherche.data.gouv.fr/api/access/datafile/' + str(chosen['id'])]
+        try:
+            with open_url(metadata) as response:
+                data = json.load(response)
+            files = data['data']['latestVersion']['files']
+            candidates = [
+                f['dataFile']
+                for f in files
+                if re.search(r'ciqual.*FR.*\.xlsx$', f['dataFile']['filename'], re.I)
+            ]
+            if not candidates:
+                raise ValueError('CIQUAL: official French workbook not found')
+            chosen = sorted(candidates, key=lambda f: f['filename'])[-1]
+            return ['https://entrepot.recherche.data.gouv.fr/api/access/datafile/' + str(chosen['id'])]
+        except Exception:
+            fallbacks = _fallback_urls(config)
+            if fallbacks:
+                return fallbacks
+            raise
+
     if source not in ('fsvo', 'usda'):
-        return [config['url']]
-    with open_url(config['page']) as response:
-        parser = Links()
-        parser.feed(response.read().decode('utf-8'))
-    links = [urllib.parse.urljoin(config['page'], x) for x in parser.links]
-    if source == 'fsvo':
-        selected = sorted(set(x for x in links if re.search(r'(Swiss_food_composition|Schweizer.*N.hrwert).*\.xlsx$', x, re.I)))
-        if not selected:
-            raise ValueError('FSVO: official workbook link not found')
-        return [selected[-1]]
-    result = []
-    for family in ('foundation', 'sr_legacy'):
-        selected = sorted(set(x for x in links if re.search('FoodData_Central_' + family + r'_food_json_[\d-]+\.zip$', x)))
-        if not selected:
-            raise ValueError('USDA: ' + family + ' archive not found')
-        result.append(selected[-1])
-    return result
+        urls = _fallback_urls(config)
+        if not urls:
+            raise ValueError(f'{source}: no download URL configured')
+        return urls
+
+    try:
+        with open_url(config['page']) as response:
+            parser = Links()
+            parser.feed(response.read().decode('utf-8', errors='replace'))
+        links = [urllib.parse.urljoin(config['page'], x) for x in parser.links]
+        if source == 'fsvo':
+            selected = sorted(
+                set(x for x in links if re.search(r'(Swiss_food_composition|Schweizer.*N.hrwert).*\.xlsx$', x, re.I))
+            )
+            if not selected:
+                raise ValueError('FSVO: official workbook link not found')
+            return [selected[-1]]
+        result = []
+        for family in ('foundation', 'sr_legacy'):
+            selected = sorted(
+                set(x for x in links if re.search('FoodData_Central_' + family + r'_food_json_[\d-]+\.zip$', x))
+            )
+            if not selected:
+                raise ValueError('USDA: ' + family + ' archive not found')
+            result.append(selected[-1])
+        return result
+    except Exception:
+        fallbacks = _fallback_urls(config)
+        if fallbacks:
+            return fallbacks
+        raise
 
 
 def download(url, destination, max_bytes=12 * 1024**3):
@@ -113,15 +155,21 @@ def download(url, destination, max_bytes=12 * 1024**3):
             out.write(chunk)
         if not total:
             raise ValueError('Empty upstream download')
-        return {'url': url, 'bytes': total, 'etag': response.headers.get('ETag'),
-                'lastModified': response.headers.get('Last-Modified')}
+        return {
+            'url': url,
+            'bytes': total,
+            'etag': response.headers.get('ETag'),
+            'lastModified': response.headers.get('Last-Modified'),
+        }
 
 
 def validate_record(item, source):
     if item.get('source') != source or not item.get('id', '').startswith(source + ':') or not item.get('name', '').strip():
         raise ValueError('Invalid identity/name/source')
     values = item.get('per100', item.get('perServing', {}))
-    if not isinstance(values, dict) or any(k not in UNITS or not isinstance(v, (int, float)) or v < 0 for k, v in values.items()):
+    if not isinstance(values, dict) or any(
+        k not in UNITS or not isinstance(v, (int, float)) or v < 0 for k, v in values.items()
+    ):
         raise ValueError('Invalid nutrients')
     canonical(item)  # Reject NaN/Infinity too.
     return item.get('kind') == 'supplement' or bool(values)
@@ -137,8 +185,11 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
         db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT NOT NULL)')
         read, skipped = 0, 0
         for path in paths:
-            reader = adapters.workbook(path, source) if source in ('ciqual', 'fsvo') else (
-                adapters.off(path, countries) if source == 'off' else getattr(adapters, source)(path))
+            reader = (
+                adapters.workbook(path, source)
+                if source in ('ciqual', 'fsvo')
+                else (adapters.off(path, countries) if source == 'off' else getattr(adapters, source)(path))
+            )
             for item in reader:
                 read += 1
                 if not validate_record(item, source):
@@ -161,8 +212,14 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
             sha = digest(compressed)
             filename = f'{source}-{sha}.json.gz'
             (output / filename).write_bytes(compressed)
-            chunks.append({'file': filename, 'sha256': sha, 'bytes': len(compressed),
-                           'uncompressedBytes': len(raw), 'count': len(rows), 'encoding': 'gzip'})
+            chunks.append({
+                'file': filename,
+                'sha256': sha,
+                'bytes': len(compressed),
+                'uncompressedBytes': len(raw),
+                'count': len(rows),
+                'encoding': 'gzip',
+            })
             rows.clear()
 
         for (value,) in db.execute('SELECT value FROM records ORDER BY id'):
@@ -173,11 +230,21 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
             emit()
         db.close()
     revision = digest(canonical([c['sha256'] for c in chunks]))
-    manifest = {'name': config['name'], 'source': source, 'revision': revision, 'count': count,
-                'read': read, 'skipped': skipped, 'license': config['license'], 'attribution': config['attribution'],
-                'sourcePage': config['page'], 'nutrientUnits': UNITS, 'chunks': chunks,
-                'scope': {'countries': list(countries)} if source == 'off' else {'dataset': 'full supplied files'},
-                'upstream': upstream or []}
+    manifest = {
+        'name': config['name'],
+        'source': source,
+        'revision': revision,
+        'count': count,
+        'read': read,
+        'skipped': skipped,
+        'license': config['license'],
+        'attribution': config['attribution'],
+        'sourcePage': config['page'],
+        'nutrientUnits': UNITS,
+        'chunks': chunks,
+        'scope': {'countries': list(countries)} if source == 'off' else {'dataset': 'full supplied files'},
+        'upstream': upstream or [],
+    }
     (output / (source + '-manifest.json')).write_bytes(canonical(manifest))
     return manifest
 
@@ -193,13 +260,26 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         upstream, paths = [], args.input or []
         if not paths:
-            for index, url in enumerate(discover(args.source)):
-                path = Path(tmp) / ('input-' + str(index) + ('.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'))
-                upstream.append(download(url, path))
-                paths.append(str(path))
+            urls = discover(args.source)
+            last_error = None
+            for url in urls:
+                try:
+                    temp_paths, temp_upstream = [], []
+                    for index, target_url in enumerate([url] if len(urls) > 1 else urls):
+                        path = Path(tmp) / ('input-' + str(index) + ('.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'))
+                        temp_upstream.append(download(target_url, path))
+                        temp_paths.append(str(path))
+                    paths = temp_paths
+                    upstream = temp_upstream
+                    break
+                except Exception as exc:
+                    last_error = exc
+            if not paths and last_error is not None:
+                raise last_error
         result = build(args.source, paths, args.output, countries, upstream=upstream)
         print(json.dumps({'source': args.source, 'count': result['count'], 'revision': result['revision']}))
 
 
 if __name__ == '__main__':
     main()
+                        
