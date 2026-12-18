@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { queryLocalRows } from "@/services/local-db/sqlite-client";
-import { syncCiqualSource } from "@/services/catalog/catalogIngestService";
+import { syncCatalogSources } from "@/services/catalog/catalogIngestService";
 
 export function useCatalogSync() {
   const [catalogCount, setCatalogCount] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ source: string; current: number; total: number } | null>(null);
 
   const checkCount = async () => {
@@ -21,11 +22,14 @@ export function useCatalogSync() {
   const startSync = async () => {
     if (syncing) return;
     setSyncing(true);
+    setError(null);
     try {
-      await syncCiqualSource((source, current, total) => {
+      await syncCatalogSources(["ciqual", "fsvo"], (source, current, total) => {
         setProgress({ source, current, total });
       });
       await checkCount();
+    } catch (err: any) {
+      setError(err?.message || "Erreur de synchronisation du catalogue");
     } finally {
       setSyncing(false);
       setProgress(null);
@@ -33,13 +37,8 @@ export function useCatalogSync() {
   };
 
   useEffect(() => {
-    void checkCount().then(() => {
-      // Si la base est vierge, déclenche automatiquement la première synchronisation
-      if (catalogCount === 0) {
-        void startSync();
-      }
-    });
+    void checkCount();
   }, []);
 
-  return { catalogCount, syncing, progress, startSync };
+  return { catalogCount, syncing, error, progress, startSync };
 }
