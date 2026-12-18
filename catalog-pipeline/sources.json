@@ -23,7 +23,10 @@
     "page": "https://data.gov.tw/dataset/8543",
     "license": "Taiwan-Open-Government-Data-1.0",
     "attribution": "衛生福利部食品藥物管理署 — 食品營養成分資料集. 此資料集以政府資料開放授權條款－第1版授權釋出。 https://data.gov.tw/license",
-    "url": "https://data.fda.gov.tw/data/opendata/export/20/csv"
+    "url": "https://data.fda.gov.tw/data/opendata/export/20/csv",
+    "fallbackUrls": [
+      "https://data.fda.gov.tw/data/opendata/export/20/json"
+    ]
   },
   "dsld": {
     "name": "NIH Dietary Supplement Label Database",
