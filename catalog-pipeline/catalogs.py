@@ -8,6 +8,7 @@ import os
 import random
 import re
 import sqlite3
+import sys
 import tempfile
 import time
 import urllib.error
@@ -23,7 +24,12 @@ ROOT = Path(__file__).resolve().parent
 SOURCES = json.loads((ROOT / 'sources.json').read_text())
 USER_AGENT = 'NutriScan-CatalogBuilder/1.0 (official open datasets; monthly refresh)'
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+DEFAULT_MAX_ATTEMPTS = int(os.environ.get('CATALOG_MAX_ATTEMPTS', '3'))
 DEFAULT_MAX_DOWNLOAD_BYTES = int(os.environ.get('CATALOG_MAX_DOWNLOAD_BYTES', str(64 * 1024**3)))
+
+
+def log(message):
+    print(f'[catalogs] {message}', file=sys.stderr, flush=True)
 
 
 def canonical(value):
@@ -44,7 +50,7 @@ class Links(HTMLParser):
             self.links.extend(v for k, v in attrs if k == 'href')
 
 
-def open_url(url, max_attempts=5):
+def open_url(url, max_attempts=DEFAULT_MAX_ATTEMPTS):
     if urllib.parse.urlparse(url).scheme != 'https':
         raise ValueError('HTTPS source required')
     for attempt in range(max_attempts):
@@ -59,17 +65,21 @@ def open_url(url, max_attempts=5):
             return urllib.request.urlopen(req, timeout=90)
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRY_STATUSES or attempt == max_attempts - 1:
+                log(f'HTTP {exc.code} on {url} (attempt {attempt + 1}/{max_attempts}, giving up)')
                 raise
             retry_after = exc.headers.get('Retry-After') if exc.headers else None
             if retry_after and retry_after.isdigit():
                 delay = min(120.0, float(retry_after))
             else:
-                delay = min(60.0, 5.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
+                delay = min(45.0, 4.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
+            log(f'HTTP {exc.code} on {url} (attempt {attempt + 1}/{max_attempts}, retry in {delay:.1f}s)')
             time.sleep(delay)
-        except Exception:
+        except Exception as exc:
             if attempt == max_attempts - 1:
+                log(f'Error {type(exc).__name__} on {url} (attempt {attempt + 1}/{max_attempts}, giving up)')
                 raise
-            delay = min(60.0, 5.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
+            delay = min(45.0, 4.0 * (2 ** attempt)) + random.uniform(0.0, 2.0)
+            log(f'Error {type(exc).__name__} on {url} (attempt {attempt + 1}/{max_attempts}, retry in {delay:.1f}s)')
             time.sleep(delay)
 
 
@@ -88,11 +98,14 @@ def discover(source):
     config = SOURCES[source]
     override = os.environ.get(source.upper() + '_URL')
     if override:
-        return [u.strip() for u in override.split('|') if u.strip()]
+        urls = [u.strip() for u in override.split('|') if u.strip()]
+        log(f'{source}: using override URL(s): {urls}')
+        return urls
 
     if source == 'ciqual':
         metadata = 'https://entrepot.recherche.data.gouv.fr/api/datasets/:persistentId/?persistentId=doi:10.57745/RDMHWY'
         try:
+            log(f'{source}: querying Dataverse metadata')
             with open_url(metadata) as response:
                 data = json.load(response)
             files = data['data']['latestVersion']['files']
@@ -104,10 +117,13 @@ def discover(source):
             if not candidates:
                 raise ValueError('CIQUAL: official French workbook not found')
             chosen = sorted(candidates, key=lambda f: f['filename'])[-1]
-            return ['https://entrepot.recherche.data.gouv.fr/api/access/datafile/' + str(chosen['id'])]
-        except Exception:
+            url = 'https://entrepot.recherche.data.gouv.fr/api/access/datafile/' + str(chosen['id'])
+            log(f'{source}: discovered {chosen["filename"]} -> {url}')
+            return [url]
+        except Exception as exc:
             fallbacks = _fallback_urls(config)
             if fallbacks:
+                log(f'{source}: discover failed ({exc}); falling back to {fallbacks}')
                 return fallbacks
             raise
 
@@ -118,6 +134,7 @@ def discover(source):
         return urls
 
     try:
+        log(f'{source}: scraping {config["page"]}')
         with open_url(config['page']) as response:
             parser = Links()
             parser.feed(response.read().decode('utf-8', errors='replace'))
@@ -138,14 +155,16 @@ def discover(source):
                 raise ValueError('USDA: ' + family + ' archive not found')
             result.append(selected[-1])
         return result
-    except Exception:
+    except Exception as exc:
         fallbacks = _fallback_urls(config)
         if fallbacks:
+            log(f'{source}: discover failed ({exc}); falling back to {fallbacks}')
             return fallbacks
         raise
 
 
 def download(url, destination, max_bytes=DEFAULT_MAX_DOWNLOAD_BYTES):
+    log(f'downloading {url}')
     with open_url(url) as response, open(destination, 'wb') as out:
         total = 0
         while chunk := response.read(1024 * 1024):
@@ -155,6 +174,7 @@ def download(url, destination, max_bytes=DEFAULT_MAX_DOWNLOAD_BYTES):
             out.write(chunk)
         if not total:
             raise ValueError('Empty upstream download')
+        log(f'downloaded {total} bytes from {url}')
         return {
             'url': url,
             'bytes': total,
@@ -259,15 +279,34 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         upstream, paths = [], args.input or []
         if not paths:
-            urls = discover(args.source)
-            for index, url in enumerate(urls):
-                path = Path(tmp) / ('input-' + str(index) + ('.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'))
-                upstream.append(download(url, path))
-                paths.append(str(path))
+            discovered = discover(args.source)
+            if args.source == 'usda':
+                for index, url in enumerate(discovered):
+                    path = Path(tmp) / f'input-{index}.bin'
+                    upstream.append(download(url, path))
+                    paths.append(str(path))
+            else:
+                fallbacks = [u for u in _fallback_urls(SOURCES[args.source]) if u not in discovered]
+                candidates = discovered + fallbacks
+                last_error = None
+                for index, url in enumerate(candidates):
+                    ext = '.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'
+                    path = Path(tmp) / f'input-{index}{ext}'
+                    try:
+                        meta = download(url, path)
+                    except Exception as exc:
+                        last_error = exc
+                        log(f'{args.source}: download fallback failed for {url} ({exc})')
+                        continue
+                    upstream.append(meta)
+                    paths.append(str(path))
+                    break
+                if not paths and last_error is not None:
+                    raise last_error
         result = build(args.source, paths, args.output, countries, upstream=upstream)
         print(json.dumps({'source': args.source, 'count': result['count'], 'revision': result['revision']}))
 
 
 if __name__ == '__main__':
     main()
-        
+    
