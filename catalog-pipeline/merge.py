@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Validate before publication, retain previous working sources after upstream failures."""
+import argparse
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from catalogs import canonical, digest
+
+
+def verify_source(entry, directory):
+    total = 0
+    for chunk in entry['chunks']:
+        filename = chunk['file']
+        if Path(filename).name != filename:
+            raise ValueError('Unsafe asset path')
+        data = (directory / filename).read_bytes()
+        if len(data) != chunk['bytes'] or digest(data) != chunk['sha256']:
+            raise ValueError('Checksum mismatch: ' + filename)
+        import gzip
+        items = json.loads(gzip.decompress(data))
+        if len(items) != chunk['count']:
+            raise ValueError('Chunk count mismatch')
+        total += len(items)
+    if total != entry['count'] or not total:
+        raise ValueError('Empty or inconsistent source')
+
+
+def merge(input_dir, output_dir, repository, previous=None):
+    root, out = Path(input_dir), Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    old = previous or {'sources': {}}
+    sources = dict(old.get('sources', {}))
+    failures, changed = [], []
+    base = f'https://github.com/{repository}/releases/download/nutrition-catalogs/'
+    for source in ('ciqual', 'fsvo', 'usda', 'tfda', 'dsld', 'off'):
+        matches = list(root.rglob(source + '-manifest.json'))
+        if not matches:
+            failures.append(source + ': import failed or absent; previous version retained if available')
+            continue
+        try:
+            entry = json.loads(matches[0].read_text())
+            verify_source(entry, matches[0].parent)
+            previous_entry = sources.get(source)
+            if previous_entry and entry['count'] < previous_entry['count'] * .7:
+                raise ValueError('More than 30% of records lost; manual investigation required')
+            if not previous_entry or previous_entry['revision'] != entry['revision']:
+                changed.append(source)
+                for chunk in entry['chunks']:
+                    shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
+            for chunk in entry['chunks']:
+                chunk['url'] = base + chunk['file']
+            entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
+            sources[source] = entry
+        except Exception as error:
+            failures.append(source + ': ' + str(error))
+    manifest = {'schemaVersion': 1, 'generatedAt': datetime.now(timezone.utc).isoformat(),
+                'sources': sources, 'errors': failures, 'changedSources': changed}
+    (out / 'manifest.json').write_bytes(canonical(manifest))
+    return manifest
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('--input', required=True)
+    p.add_argument('--output', required=True)
+    p.add_argument('--repository', required=True)
+    p.add_argument('--previous')
+    a = p.parse_args()
+    old = json.loads(Path(a.previous).read_text()) if a.previous and Path(a.previous).exists() else None
+    result = merge(a.input, a.output, a.repository, old)
+    print(json.dumps({'changed': result['changedSources'], 'errors': result['errors']}))
+    if not result['sources']:
+        raise SystemExit('No valid catalogue to publish')

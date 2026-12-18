@@ -160,3 +160,10 @@
 - [ ] Recherche tolérante jours précédents et recherche de réglages du profil
 - [ ] Tests ciblés et vérification du parcours sur compte jetable
 - [ ] Validation native hors ligne sur Android — nouvel APK et téléphone nécessaires
+
+## Catalogues ouverts — automatisation dans le dépôt de l’application
+- [ ] Préparer les importateurs CIQUAL, FSVO, USDA, TFDA, NIH DSLD et Open Food Facts, avec provenance et unités explicites
+- [ ] Ajouter le workflow planifié, packs versionnés et publication isolée des releases APK
+- [ ] Tester normalisation, intégrité et reprise après erreur ; vérifier des sources réelles
+- [ ] Publier les premiers packs — nécessite le lancement GitHub Actions et une distribution publiquement accessible
+- [ ] Brancher ensuite le gestionnaire mobile multi-sources sur le manifeste publié, sans dépendance Cloud
