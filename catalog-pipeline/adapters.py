@@ -94,8 +94,8 @@ def workbook(path, source):
 
 def usda_food(food):
     values, preferences, flags = {}, {}, {}
-    for entry in food.get('foodNutrients', []):
-        n = entry.get('nutrient', {})
+    for entry in food.get('foodNutrients') or []:
+        n = entry.get('nutrient') or {}
         nid = n.get('id', entry.get('nutrientId'))
         key = FDC.get(nid)
         if not key:
@@ -116,7 +116,7 @@ def usda_food(food):
         nutrientFlags=flags,
         carbohydrateConvention='total_including_fiber',
         sourceVersion=food.get('publicationDate'),
-        servings=food.get('foodPortions', []),
+        servings=food.get('foodPortions') or [],
     )
 
 
@@ -231,15 +231,18 @@ def tfda(path):
 def dsld_label(label):
     if label.get('id') is None or not label.get('fullName'):
         return None
-    serving = next((s for s in label.get('servingSizes', []) if s.get('order') == 1), {})
+    serving_sizes = label.get('servingSizes') or []
+    serving = next((s for s in serving_sizes if isinstance(s, dict) and s.get('order') == 1), {})
     quantity = number(serving.get('minQuantity'))
     unit = serving.get('unit')
     ingredients, per_serving = [], {}
-    stack = list(label.get('ingredientRows', []))
+    stack = list(label.get('ingredientRows') or [])
     while stack:
         row = stack.pop(0)
+        if not isinstance(row, dict):
+            continue
         stack.extend(row.get('nestedRows') or [])
-        quantities = [q for q in row.get('quantity', []) if q.get('servingSizeOrder') == 1]
+        quantities = [q for q in (row.get('quantity') or []) if isinstance(q, dict) and q.get('servingSizeOrder') == 1]
         q = quantities[0] if quantities else {}
         name = row.get('name', '')
         category = text(row.get('category'))
@@ -254,7 +257,7 @@ def dsld_label(label):
             'unit': q.get('unit'),
             'operator': q.get('operator'),
             'category': row.get('category'),
-            'forms': row.get('forms', []),
+            'forms': row.get('forms') or [],
         })
     return {
         'id': f"dsld:{label['id']}",
@@ -286,7 +289,7 @@ def dsld(path):
 
 
 def off_food(product):
-    n = product.get('nutriments', {})
+    n = product.get('nutriments') or {}
     values = {}
     for field, key in OFF.items():
         unit = 'kcal' if field == 'energy-kcal' else 'g'
@@ -324,8 +327,8 @@ def off(path, countries):
                 product = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if countries and not set(product.get('countries_tags', [])).intersection(countries):
+            if countries and not set(product.get('countries_tags') or []).intersection(countries):
                 continue
             if product.get('code') and (product.get('product_name_fr') or product.get('product_name')):
                 yield off_food(product)
-                          
+    
