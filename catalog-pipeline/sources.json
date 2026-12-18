@@ -1,8 +1,42 @@
 {
-  "ciqual": {"name": "ANSES CIQUAL", "page": "https://doi.org/10.57745/RDMHWY", "license": "Etalab-2.0", "attribution": "Anses. Table de composition nutritionnelle des aliments Ciqual.", "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/:persistentId?persistentId=doi:10.57745/RPWYZD"},
-  "fsvo": {"name": "FSVO / OSAV — Swiss Food Composition Database", "page": "https://naehrwertdaten.ch/en/downloads/", "license": "FSVO-source-acknowledgement", "attribution": "Swiss Federal Food Safety and Veterinary Office (FSVO), Swiss Food Composition Database."},
-  "usda": {"name": "USDA FoodData Central", "page": "https://fdc.nal.usda.gov/download-datasets", "license": "CC0-1.0", "attribution": "US Department of Agriculture, Agricultural Research Service. FoodData Central."},
-  "tfda": {"name": "TFDA — Taiwan Food Nutrient Database", "page": "https://data.gov.tw/dataset/8543", "license": "Taiwan-Open-Government-Data-1.0", "attribution": "衛生福利部食品藥物管理署 — 食品營養成分資料集. 此資料集以政府資料開放授權條款－第1版授權釋出。 https://data.gov.tw/license", "url": "https://data.fda.gov.tw/data/opendata/export/20/csv"},
-  "dsld": {"name": "NIH Dietary Supplement Label Database", "page": "https://dsld.od.nih.gov/api-guide", "license": "CC0-1.0", "attribution": "US Department of Health and Human Services, National Institutes of Health, Office of Dietary Supplements. Dietary Supplement Label Database (DSLD). https://dsld.od.nih.gov/", "url": "https://api.ods.od.nih.gov/dsld/s3/data/DSLD-full-database-JSON.zip"},
-  "off": {"name": "Open Food Facts", "page": "https://world.openfoodfacts.org/data", "license": "ODbL-1.0", "attribution": "Open Food Facts contributors. https://world.openfoodfacts.org/ — ODbL 1.0", "url": "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"}
+  "ciqual": {
+    "name": "ANSES CIQUAL",
+    "page": "https://doi.org/10.57745/RDMHWY",
+    "license": "Etalab-2.0",
+    "attribution": "Anses. Table de composition nutritionnelle des aliments Ciqual.",
+    "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/:persistentId?persistentId=doi:10.57745/RPWYZD"
+  },
+  "fsvo": {
+    "name": "FSVO / OSAV — Swiss Food Composition Database",
+    "page": "https://naehrwertdaten.ch/en/downloads/",
+    "license": "FSVO-source-acknowledgement",
+    "attribution": "Swiss Federal Food Safety and Veterinary Office (FSVO), Swiss Food Composition Database."
+  },
+  "usda": {
+    "name": "USDA FoodData Central",
+    "page": "https://fdc.nal.usda.gov/download-datasets",
+    "license": "CC0-1.0",
+    "attribution": "US Department of Agriculture, Agricultural Research Service. FoodData Central."
+  },
+  "tfda": {
+    "name": "TFDA — Taiwan Food Nutrient Database",
+    "page": "https://data.gov.tw/dataset/8543",
+    "license": "Taiwan-Open-Government-Data-1.0",
+    "attribution": "衛生福利部食品藥物管理署 — 食品營養成分資料集. 此資料集以政府資料開放授權條款－第1版授權釋出。 https://data.gov.tw/license",
+    "url": "https://data.fda.gov.tw/data/opendata/export/20/csv"
+  },
+  "dsld": {
+    "name": "NIH Dietary Supplement Label Database",
+    "page": "https://dsld.od.nih.gov/api-guide",
+    "license": "CC0-1.0",
+    "attribution": "US Department of Health and Human Services, National Institutes of Health, Office of Dietary Supplements. Dietary Supplement Label Database (DSLD). https://dsld.od.nih.gov/",
+    "url": "https://api.ods.od.nih.gov/dsld/s3/data/DSLD-full-database-JSON.zip"
+  },
+  "off": {
+    "name": "Open Food Facts",
+    "page": "https://world.openfoodfacts.org/data",
+    "license": "ODbL-1.0",
+    "attribution": "Open Food Facts contributors. https://world.openfoodfacts.org/ — ODbL 1.0",
+    "url": "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"
+  }
 }
