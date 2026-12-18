@@ -336,3 +336,80 @@ def off(path, countries):
             if code and name:
                 product = {**product, 'code': code, 'product_name': name}
                 yield off_food(product)
+
+def _parse_ciqual_fragment(payload, fallback_code=None):
+    """Normalise un fragment JSON/HTML de fiche Ciqual en enregistrement NutriScan."""
+    if isinstance(payload, dict):
+        code = str(payload.get('alim_code') or payload.get('code') or fallback_code or '').strip()
+        name = str(payload.get('alim_nom_fr') or payload.get('name') or payload.get('title') or '').strip()
+        raw_nutrients = payload.get('nutrients') or payload.get('constituents') or {}
+        values, flags = {}, {}
+        if isinstance(raw_nutrients, dict):
+            for label, entry in raw_nutrients.items():
+                if isinstance(entry, dict):
+                    raw_val = entry.get('value', entry.get('amount'))
+                    unit = entry.get('unit') or label_unit(label)
+                else:
+                    raw_val = entry
+                    unit = label_unit(label)
+                key = label_key(label)
+                if not key or key not in FDC.values() and key not in OFF.values() and key not in TFDA.values():
+                    # Autorise toute clé reconnue par nutrients.UNITS via label_key
+                    pass
+                if key and unit:
+                    v = convert(raw_val, unit, key)
+                    if v is not None:
+                        values[key] = v
+        if code and name:
+            return record(
+                'ciqual',
+                code,
+                name,
+                values,
+                aliases=[],
+                nutrientFlags=flags,
+                carbohydrateConvention='available',
+                sourceUrl=f'https://ciqual.anses.fr/#/aliments/{code}',
+            )
+    return None
+
+
+def ciqual_fragments(source_path):
+    """Lit un répertoire, une archive .zip ou un fichier .jsonl de fiches Ciqual fractionnées."""
+    p = Path(source_path)
+    if zipfile.is_zipfile(p):
+        with zipfile.ZipFile(p) as z:
+            for member in sorted(z.namelist()):
+                if member.lower().endswith('.json'):
+                    data = json.loads(z.read(member).decode('utf-8-sig'))
+                    items = data if isinstance(data, list) else [data]
+                    for item in items:
+                        rec = _parse_ciqual_fragment(item, fallback_code=Path(member).stem)
+                        if rec:
+                            yield rec
+        return
+
+    if p.is_dir():
+        for file_path in sorted(p.rglob('*')):
+            if file_path.suffix.lower() == '.json':
+                data = json.loads(file_path.read_text(encoding='utf-8-sig'))
+                items = data if isinstance(data, list) else [data]
+                for item in items:
+                    rec = _parse_ciqual_fragment(item, fallback_code=file_path.stem)
+                    if rec:
+                        yield rec
+            elif file_path.suffix.lower() == '.jsonl':
+                for line in file_path.read_text(encoding='utf-8-sig').splitlines():
+                    if line.strip():
+                        rec = _parse_ciqual_fragment(json.loads(line))
+                        if rec:
+                            yield rec
+        return
+
+    if p.suffix.lower() == '.jsonl':
+        for line in p.read_text(encoding='utf-8-sig').splitlines():
+            if line.strip():
+                rec = _parse_ciqual_fragment(json.loads(line))
+                if rec:
+                    yield rec
+                    
