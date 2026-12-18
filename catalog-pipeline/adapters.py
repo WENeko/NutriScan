@@ -327,8 +327,12 @@ def off(path, countries):
                 product = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(product, dict):
+                continue
             if countries and not set(product.get('countries_tags') or []).intersection(countries):
                 continue
-            if product.get('code') and (product.get('product_name_fr') or product.get('product_name')):
+            code = str(product.get('code') or '').strip()
+            name = str(product.get('product_name_fr') or product.get('product_name') or '').strip()
+            if code and name:
+                product = {**product, 'code': code, 'product_name': name}
                 yield off_food(product)
-    
