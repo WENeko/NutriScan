@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useCatalogSync } from "@/hooks/useCatalogSync";
 
 export const CatalogSyncCard: React.FC = () => {
-  const { catalogCount, syncing, progress, startSync } = useCatalogSync();
+  const { catalogCount, syncing, error, progress, startSync } = useCatalogSync();
 
   return (
     <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm">
@@ -46,6 +46,12 @@ export const CatalogSyncCard: React.FC = () => {
           </div>
         </div>
       )}
+      {error && (
+        <p className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      
     </div>
   );
 };
