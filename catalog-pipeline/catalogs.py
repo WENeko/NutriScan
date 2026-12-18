@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -195,7 +196,25 @@ def validate_record(item, source):
     return item.get('kind') == 'supplement' or bool(values)
 
 
-def build(source, paths, output, countries=('en:france',), chunk_size=1000, upstream=None):
+def _select_reader(source, path, countries):
+    p = Path(path)
+    if source == 'ciqual':
+        if p.is_dir() or p.suffix.lower() in ('.jsonl', '.zip'):
+            if p.suffix.lower() == '.zip' and zipfile.is_zipfile(p):
+                with zipfile.ZipFile(p) as z:
+                    names = [n.lower() for n in z.namelist()]
+                if any(n.endswith('.xlsx') for n in names) and not any(n.endswith('.json') for n in names):
+                    return adapters.workbook(path, source)
+            return adapters.ciqual_fragments(path)
+        return adapters.workbook(path, source)
+    if source == 'fsvo':
+        return adapters.workbook(path, source)
+    if source == 'off':
+        return adapters.off(path, countries)
+    return getattr(adapters, source)(path)
+
+
+def build(source, paths, output, countries=('en:france',), chunk_size=1000, upstream=None, degraded_source=None):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = SOURCES[source]
@@ -204,11 +223,7 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
         db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT NOT NULL)')
         read, skipped = 0, 0
         for path in paths:
-            reader = (
-                adapters.workbook(path, source)
-                if source in ('ciqual', 'fsvo')
-                else (adapters.off(path, countries) if source == 'off' else getattr(adapters, source)(path))
-            )
+            reader = _select_reader(source, path, countries)
             for item in reader:
                 read += 1
                 if not validate_record(item, source):
@@ -264,6 +279,8 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
         'scope': {'countries': list(countries)} if source == 'off' else {'dataset': 'full supplied files'},
         'upstream': upstream or [],
     }
+    if degraded_source:
+        manifest['degradedSource'] = degraded_source
     (output / (source + '-manifest.json')).write_bytes(canonical(manifest))
     return manifest
 
@@ -272,13 +289,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--source', required=True, choices=SOURCES)
     p.add_argument('--output', required=True)
-    p.add_argument('--input', action='append', help='Already-downloaded official file (repeatable)')
+    p.add_argument('--input', action='append', help='Already-downloaded official file or fragment archive (repeatable)')
     p.add_argument('--off-countries', default='en:france', help='Comma-separated OFF tags; * = all countries')
     args = p.parse_args()
     countries = () if args.off_countries == '*' else tuple(args.off_countries.split(','))
+    degraded_source = None
     with tempfile.TemporaryDirectory() as tmp:
         upstream, paths = [], args.input or []
-        if not paths:
+        if paths:
+            if args.source == 'ciqual' and any(
+                Path(x).is_dir() or Path(x).suffix.lower() in ('.jsonl', '.zip') for x in paths
+            ):
+                degraded_source = 'ciqual-web-fragments'
+        else:
             discovered = discover(args.source)
             if args.source == 'usda':
                 for index, url in enumerate(discovered):
@@ -300,13 +323,25 @@ def main():
                         continue
                     upstream.append(meta)
                     paths.append(str(path))
+                    if args.source == 'ciqual' and Path(path).suffix.lower() in ('.jsonl', '.zip') and zipfile.is_zipfile(path):
+                        with zipfile.ZipFile(path) as z:
+                            names = [n.lower() for n in z.namelist()]
+                        if any(n.endswith('.json') for n in names):
+                            degraded_source = 'ciqual-web-fragments'
                     break
                 if not paths and last_error is not None:
                     raise last_error
-        result = build(args.source, paths, args.output, countries, upstream=upstream)
+        result = build(
+            args.source,
+            paths,
+            args.output,
+            countries,
+            upstream=upstream,
+            degraded_source=degraded_source,
+        )
         print(json.dumps({'source': args.source, 'count': result['count'], 'revision': result['revision']}))
 
 
 if __name__ == '__main__':
     main()
-    
+                
