@@ -44,13 +44,27 @@ class Links(HTMLParser):
 def open_url(url):
     if urllib.parse.urlparse(url).scheme != 'https':
         raise ValueError('HTTPS source required')
-    for attempt in range(3):
+    retry_statuses = {429, 500, 502, 503, 504}
+    for attempt in range(5):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': USER_AGENT}), timeout=90)
-        except Exception:
-            if attempt == 2:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    'User-Agent': USER_AGENT,
+                    'Accept': 'application/json, application/octet-stream, */*',
+                },
+            )
+            return urllib.request.urlopen(req, timeout=90)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in retry_statuses or attempt == 4:
                 raise
-            time.sleep(2 ** attempt)
+            retry_after = exc.headers.get('Retry-After') if exc.headers else None
+            delay = float(retry_after) if (retry_after and retry_after.isdigit()) else min(60, 5 * (2 ** attempt))
+            time.sleep(delay)
+        except Exception:
+            if attempt == 4:
+                raise
+            time.sleep(min(60, 5 * (2 ** attempt)))
 
 
 def discover(source):
