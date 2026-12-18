@@ -21,6 +21,7 @@ import {
   computeAtwaterEnergy,
   computeNetCarbs,
 } from "@/utils/nutrition-logic";
+import { searchLocalFoodCatalog } from "@/services/local-db/foodCatalogDb";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { extractOffNutrients, OFF_MACRO_DEFS } from "../../../supabase/functions/_shared/offNutrients";
@@ -287,6 +288,18 @@ export async function resolveFoodItem(query: FoodQuery, opts: ResolveOptions = {
     }
   }
 
+    // 2bis) Catalogues officiels téléchargés en SQLite (CIQUAL, FSVO, USDA, etc.)
+  if (!per100 && !cloudOnly) {
+    const localHits = await searchLocalFoodCatalog(query.name, 1);
+    if (localHits.length > 0 && localHits[0]?.per100) {
+      const hit = localHits[0];
+      per100 = { ...hit.per100 };
+      source = "reference";
+      displayName = hit.name;
+      baseConfidence = Math.min(baseConfidence, 0.85);
+    }
+  }
+  
   // 3) Open Food Facts
   if (!per100 && !cloudOnly && opts.allowNetwork !== false) {
     const off = await searchOpenFoodFacts(query.name, opts.customNutrients ?? []);
