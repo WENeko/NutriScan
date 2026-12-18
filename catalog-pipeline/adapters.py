@@ -353,9 +353,6 @@ def _parse_ciqual_fragment(payload, fallback_code=None):
                     raw_val = entry
                     unit = label_unit(label)
                 key = label_key(label)
-                if not key or key not in FDC.values() and key not in OFF.values() and key not in TFDA.values():
-                    # Autorise toute clé reconnue par nutrients.UNITS via label_key
-                    pass
                 if key and unit:
                     v = convert(raw_val, unit, key)
                     if v is not None:
