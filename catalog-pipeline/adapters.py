@@ -338,37 +338,65 @@ def off(path, countries):
                 yield off_food(product)
 
 def _parse_ciqual_fragment(payload, fallback_code=None):
+def _parse_ciqual_fragment(payload, fallback_code=None):
     """Normalise un fragment JSON/HTML de fiche Ciqual en enregistrement NutriScan."""
-    if isinstance(payload, dict):
-        code = str(payload.get('alim_code') or payload.get('code') or fallback_code or '').strip()
-        name = str(payload.get('alim_nom_fr') or payload.get('name') or payload.get('title') or '').strip()
-        raw_nutrients = payload.get('nutrients') or payload.get('constituents') or {}
-        values, flags = {}, {}
-        if isinstance(raw_nutrients, dict):
-            for label, entry in raw_nutrients.items():
-                if isinstance(entry, dict):
-                    raw_val = entry.get('value', entry.get('amount'))
-                    unit = entry.get('unit') or label_unit(label)
+    if not isinstance(payload, dict):
+        return None
+
+    code = str(payload.get('alim_code') or payload.get('code') or fallback_code or '').strip()
+    name = str(payload.get('alim_nom_fr') or payload.get('name') or payload.get('title') or '').strip()
+    raw_nutrients = payload.get('nutrients') or payload.get('constituents') or {}
+    values, flags = {}, {}
+
+    if isinstance(raw_nutrients, dict):
+        for label, entry in raw_nutrients.items():
+            if isinstance(entry, dict):
+                raw_val = entry.get('value', entry.get('amount'))
+                unit = entry.get('unit') or label_unit(label)
+            else:
+                raw_val = entry
+                unit = label_unit(label)
+
+            key = label_key(label)
+            if not key:
+                continue
+
+            # Gestion des libellés/valeurs typiques Ciqual ("traces", "< 0,2", virgules)
+            if isinstance(raw_val, str):
+                s = raw_val.strip().lower().replace(',', '.')
+                if not s or s in ('-', 'nd', 'na'):
+                    continue
+                if 'trace' in s:
+                    raw_val = 0.0
+                    flags[key] = 'trace'
+                elif s.startswith('<'):
+                    cleaned = re.sub(r'[^0-9.]', '', s)
+                    if cleaned:
+                        raw_val = float(cleaned) / 2.0
+                        flags[key] = 'censored_lt'
+                    else:
+                        continue
                 else:
-                    raw_val = entry
-                    unit = label_unit(label)
-                key = label_key(label)
-                if key and unit:
-                    v = convert(raw_val, unit, key)
-                    if v is not None:
-                        values[key] = v
-        if code and name:
-            return record(
-                'ciqual',
-                code,
-                name,
-                values,
-                aliases=[],
-                nutrientFlags=flags,
-                carbohydrateConvention='available',
-                sourceUrl=f'https://ciqual.anses.fr/#/aliments/{code}',
-            )
+                    raw_val = s
+
+            effective_unit = unit or 'g'
+            v = convert(raw_val, effective_unit, key)
+            if v is not None:
+                values[key] = v
+
+    if code and name and values:
+        return record(
+            'ciqual',
+            code,
+            name,
+            values,
+            aliases=[],
+            nutrientFlags=flags,
+            carbohydrateConvention='available',
+            sourceUrl=f'https://ciqual.anses.fr/#/aliments/{code}',
+        )
     return None
+
 
 
 def ciqual_fragments(source_path):
