@@ -32,7 +32,7 @@ def merge(input_dir, output_dir, repository, previous=None):
     old = previous or {'sources': {}}
     sources = dict(old.get('sources', {}))
     failures, changed = [], []
-    base = f'https://github.com/{repository}/releases/download/nutrition-catalogs/'
+    base = f'https://raw.githubusercontent.com/{repository}/catalogs-dist/'
     for source in ('ciqual', 'fsvo', 'usda', 'tfda', 'dsld', 'off'):
         matches = list(root.rglob(source + '-manifest.json'))
         if not matches:
