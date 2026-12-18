@@ -40,7 +40,22 @@ jobs:
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source tfda --output /tmp/catalogs-raw/tfda
+      
+      - name: Build USDA pack
+        continue-on-error: true
+        run: |
+          python3 catalog-pipeline/catalogs.py --source usda --output /tmp/catalogs-raw/usda
 
+      - name: Build NIH DSLD pack
+        continue-on-error: true
+        run: |
+          python3 catalog-pipeline/catalogs.py --source dsld --output /tmp/catalogs-raw/dsld
+
+      - name: Build Open Food Facts pack
+        continue-on-error: true
+        run: |
+          python3 catalog-pipeline/catalogs.py --source off --off-countries en:france --output /tmp/catalogs-raw/off
+          
       - name: Merge and validate packs
         run: |
           python3 catalog-pipeline/merge.py \
