@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
 import { FOOD_REFERENCE_TABLE } from "./foodReferenceTable";
+import { searchLocalFoodCatalog } from "@/services/local-db/foodCatalogDb";
 import { CLOUD_FOOD_REFERENCES } from "./cloudFoodReferences";
 import {
   per100FromLibraryRow,
@@ -23,21 +24,38 @@ export async function resolveCloudFoodItems(
 ): Promise<ResolvedFoodItem[]> {
   const nutrients = [...NUTRIENTS_STD_LIST, ...(opts.customNutrients ?? [])];
 
+  // Candidats pertinents issus des bases officielles téléchargées en SQLite local
+  const catalogHits = await Promise.all(
+    queries.map((q) => searchLocalFoodCatalog(q.name, 5).catch(() => []))
+  );
+  const localCatalogCandidates = catalogHits.flat().map((hit) => ({
+    id: `reference:${hit.id}`,
+    name: hit.name,
+    source: "reference" as const,
+    per100: hit.per100,
+  }));
+
+  const seenIds = new Set<string>();
   const candidates = [
-    ...(opts.customFoods ?? []).slice(0, 200).map((food, index) => ({
+    ...(opts.customFoods ?? []).slice(0, 100).map((food, index) => ({
       id: `library:${index}`,
       name: String(food.name ?? ""),
-      source: "library",
+      source: "library" as const,
       per100: per100FromLibraryRow(food, opts.customNutrients ?? []),
     })),
     ...[...FOOD_REFERENCE_TABLE, ...CLOUD_FOOD_REFERENCES].map((food) => ({
       id: `reference:${food.id}`,
       name: food.name,
       aliases: food.aliases,
-      source: "reference",
+      source: "reference" as const,
       per100: food.per100,
     })),
-  ].filter((c) => c.name);
+    ...localCatalogCandidates,
+  ].filter((c) => {
+    if (!c.name || seenIds.has(c.id)) return false;
+    seenIds.add(c.id);
+    return true;
+  }).slice(0, 280);
 
   const records = new Map<number, any>();
 
