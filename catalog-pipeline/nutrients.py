@@ -32,6 +32,7 @@ for key in ('vitamin_a', 'vitamin_d', 'vitamin_b9', 'vitamin_b12', 'vitamin_k', 
 
 
 def convert(value, unit, key):
+    """Convert mass/energy values to UNITS[key]. International Units (IU) intentionally return None."""
     target = UNITS.get(key)
     if not target:
         return None
@@ -50,23 +51,33 @@ def convert(value, unit, key):
 # First matching label wins; specific folate/energy fields must precede generic ones.
 LABELS = [
     ('calories', r'energie.*kcal|energy.*kilocalories|^calories$|^energy$'),
-    ('proteins', r'^proteines|^protein|^eiweiss'), ('fats', r'^lipides|^fat, total|^total fat$|^fett, total'),
+    ('proteins', r'^proteines|^protein|^eiweiss'),
+    ('fats', r'^lipides|^fat, total|^total fat$|^fett, total'),
     ('carbs', r'^glucides|^carbohydrates, available|^total carbohydrate$|^kohlenhydrate, verfugbar'),
     ('fiber', r'^fibres alimentaires|^dietary fibres|^dietary fiber$|^nahrungsfasern'),
     ('sugar', r'^sucres\b|^sugars\b|^zucker'),
     ('saturated_fat', r'^ag satures|^fatty acids, saturated|^saturated fat$|^fettsauren, gesattigt'),
     ('polyols', r'^polyols'),
     ('vitamin_b9_mcg', r'^folates totaux|^folate\b|^folat\b'),
-    ('vitamin_b12_mcg', r'^vitamin[e]? b12'), ('vitamin_d_mcg', r'^vitamin[e]? d\b'),
-    ('vitamin_c_mg', r'^vitamin[e]? c\b'), ('vitamin_e_mg', r'^vitamin[e]? e\b'),
+    ('vitamin_b12_mcg', r'^vitamin[e]? b12'),
+    ('vitamin_d_mcg', r'^vitamin[e]? d\b'),
+    ('vitamin_k_mcg', r'^vitamin[e]? k\b|^phylloquinone|^menaquinone'),
+    ('vitamin_c_mg', r'^vitamin[e]? c\b'),
+    ('vitamin_e_mg', r'^vitamin[e]? e\b'),
     ('vitamin_a_mcg', r'^vitamin a activity, rae'),
-    ('sodium_mg', r'^sodium\b|^natrium'), ('potassium_mg', r'^potassium\b|^kalium'),
-    ('magnesium_mg', r'^magnesium'), ('calcium_mg', r'^calcium'),
-    ('iron_mg', r'^fer\b|^iron\b|^eisen'), ('zinc_mg', r'^zinc|^zink'),
+    ('sodium_mg', r'^sodium\b|^natrium'),
+    ('potassium_mg', r'^potassium\b|^kalium'),
+    ('magnesium_mg', r'^magnesium'),
+    ('calcium_mg', r'^calcium'),
+    ('iron_mg', r'^fer\b|^iron\b|^eisen'),
+    ('zinc_mg', r'^zinc|^zink'),
     ('phosphorus_mg', r'^phosphore|^phosphorus|^phosphor'),
-    ('selenium_mcg', r'^selenium|^selen'), ('iodine_mcg', r'^iode\b|^iodide|^iodine|^jod'),
-    ('vitamin_b1_mg', r'^vitamin[e]? b1\b|^thiamin'), ('vitamin_b2_mg', r'^vitamin[e]? b2\b|^riboflavin'),
-    ('vitamin_b3_mg', r'^vitamin[e]? b3\b|^niacin \('), ('vitamin_b5_mg', r'^pantothenic|^pantothen'),
+    ('selenium_mcg', r'^selenium|^selen'),
+    ('iodine_mcg', r'^iode\b|^iodide|^iodine|^jod'),
+    ('vitamin_b1_mg', r'^vitamin[e]? b1\b|^thiamin'),
+    ('vitamin_b2_mg', r'^vitamin[e]? b2\b|^riboflavin'),
+    ('vitamin_b3_mg', r'^vitamin[e]? b3\b|^niacin(?:e|\s*\(| equivalents?)'),
+    ('vitamin_b5_mg', r'^pantothenic|^pantothen'),
     ('vitamin_b6_mg', r'^vitamin[e]? b6\b'),
 ]
 
@@ -77,7 +88,7 @@ def label_key(label):
 
 
 def label_unit(label):
-    m = re.search(r'\((kcal|kj|g|mg|ug|mcg)(?:/100g)?\)', text(label))
+    m = re.search(r'\((kcal|kj|g|mg|ug|mcg)(?:/100(?:g|ml))?\)', text(label))
     return m.group(1) if m else None
 
 
