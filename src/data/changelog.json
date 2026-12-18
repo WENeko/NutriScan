@@ -1,6 +1,13 @@
 {
   "changes": [
     {
+      "id": "2026-12-18-offline-nutrition-catalogs",
+      "sections": [
+        { "title": "Bases nutritionnelles", "items": ["Téléchargement et résolution hors-ligne des tables officielles (CIQUAL, FSVO, USDA) directement depuis SQLite."] },
+        { "title": "Calculs nutritionnels", "items": ["Facteurs Atwater spécifiques préservés, calcul des glucides nets et distinction stricte entre zéro mesuré et non mesuré."] }
+      ]
+    },
+    {
       "id": "2026-12-17-local-widgets-settings-search",
       "sections": [
         { "title": "Widgets", "items": ["Duplication des favoris directement dans SQLite, même hors ligne, et actualisation locale des macros. Réplication durable indépendante, reprise à l’ouverture de l’application."] },
