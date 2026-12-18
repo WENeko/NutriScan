@@ -3,17 +3,16 @@ import { normalizeName } from "@/services/hybrid/foodReferenceTable";
 
 export interface NormalizedCatalogItem {
   id: string;
-  source: "ciqual" | "fsvo" | "usda" | "dsld" | "tfda" | "cnf";
+  source: "ciqual" | "fsvo" | "usda" | "dsld" | "tfda" | "cnf" | "off";
   name: string;
-  aliases: string[];
-  per100: {
-    calories: number;
-    proteins: number;
-    carbs: number;
-    fats: number;
-    [microKey: string]: number;
-  };
+  aliases?: string[];
+  brand?: string;
+  barcode?: string;
+  kind?: "food" | "supplement";
+  per100?: Record<string, number>;
+  perServing?: Record<string, number>;
 }
+
 
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
 
@@ -31,19 +30,22 @@ export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promis
 
   const params: any[] = [];
   for (const item of items) {
-    const aliasStr = [item.name, ...item.aliases]
-      .map(normalizeName)
+    const aliasStr = [item.name, ...(item.aliases || []), item.brand]
       .filter(Boolean)
+      .map(normalizeName)
       .join(" ");
+
+    const nutrientValues = item.per100 || item.perServing || {};
 
     params.push(
       item.id,
       item.source,
       item.name,
       aliasStr,
-      JSON.stringify(item.per100)
+      JSON.stringify(nutrientValues)
     );
   }
+
 
   await executeLocalSql(sql, params);
 }
@@ -99,7 +101,7 @@ async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogIte
  * Télécharge et synchronise les sources nutritionnelles officielles depuis les releases GitHub.
  */
 export async function syncCatalogSources(
-  sourcesToSync: string[] = ["ciqual", "fsvo"],
+  sourcesToSync?: string[],
   onProgress?: IngestProgressCallback
 ): Promise<number> {
   const manifestRes = await fetch(`${CATALOG_BASE_URL}/manifest.json`, {
@@ -115,7 +117,12 @@ export async function syncCatalogSources(
   const manifest: CatalogManifest = await manifestRes.json();
   let grandTotalInserted = 0;
 
-  for (const sourceKey of sourcesToSync) {
+  const targetSources =
+    sourcesToSync && sourcesToSync.length > 0
+      ? sourcesToSync
+      : Object.keys(manifest.sources || {});
+
+  for (const sourceKey of targetSources) {
     const sourceMeta = manifest.sources?.[sourceKey];
     if (!sourceMeta || !sourceMeta.chunks?.length) continue;
 
