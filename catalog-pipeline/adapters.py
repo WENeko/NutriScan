@@ -338,7 +338,6 @@ def off(path, countries):
                 yield off_food(product)
 
 def _parse_ciqual_fragment(payload, fallback_code=None):
-def _parse_ciqual_fragment(payload, fallback_code=None):
     """Normalise un fragment JSON/HTML de fiche Ciqual en enregistrement NutriScan."""
     if not isinstance(payload, dict):
         return None
