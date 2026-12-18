@@ -24,7 +24,7 @@ export function useCatalogSync() {
     setSyncing(true);
     setError(null);
     try {
-      await syncCatalogSources(["ciqual", "fsvo"], (source, current, total) => {
+      await syncCatalogSources(undefined, (source, current, total) => {
         setProgress({ source, current, total });
       });
       await checkCount();
