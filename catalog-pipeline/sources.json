@@ -5,9 +5,6 @@
     "license": "Etalab-2.0",
     "attribution": "Anses. Table de composition nutritionnelle des aliments Ciqual.",
     "url": "https://entrepot.recherche.data.gouv.fr/api/access/datafile/:persistentId?persistentId=doi:10.57745/RPWYZD",
-    "fallbackUrls": [
-      "https://zenodo.org/records/17592207/files/Table%20of%20average%20foods%20Ciqual%202025_2025_11_03.xlsx?download=1"
-    ]
   },
   "fsvo": {
     "name": "FSVO / OSAV — Swiss Food Composition Database",
