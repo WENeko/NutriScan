@@ -1,0 +1,19 @@
+name: Debug CIQUAL URLs
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect ciqual.anses.fr HTML and JS bundles
+        run: |
+          curl -sSL "https://ciqual.anses.fr/" -o /tmp/index.html
+          echo "=== HTML snippets ==="
+          grep -oE 'src="[^"]+\.js"|href="[^"]+\.(json|zip|xlsx|xml)"' /tmp/index.html | head -n 30
+          echo "=== Scanning JS bundles for API/JSON paths ==="
+          for js in $(grep -oE 'src="([^"]+\.js)"' /tmp/index.html | sed 's/src="//;s/"//'); do
+            url="$js"
+            [[ "$js" != http* ]] && url="https://ciqual.anses.fr/${js#/}"
+            echo "--- $url ---"
+            curl -sSL "$url" | grep -oE 'https?://[^"'\'' ]+|/[a-zA-Z0-9_/-]+\.(json|xml|zip|xlsx)|/api/[a-zA-Z0-9_/-]+' | sort -u | head -n 40
+          done
+          
