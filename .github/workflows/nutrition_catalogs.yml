@@ -26,36 +26,106 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r catalog-pipeline/requirements.txt
 
+      - name: Prepare raw output directories
+        run: |
+          mkdir -p /tmp/catalogs-raw/{ciqual,fsvo,tfda,usda,dsld,off} /tmp/catalogs-dist
+
       - name: Build CIQUAL pack
+        id: build_ciqual
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source ciqual --output /tmp/catalogs-raw/ciqual
 
+      - name: Fallback CIQUAL pack from previous release
+        if: steps.build_ciqual.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'ciqual-*' \
+            --dir /tmp/catalogs-raw/ciqual || true
+
       - name: Build FSVO pack
+        id: build_fsvo
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source fsvo --output /tmp/catalogs-raw/fsvo
 
+      - name: Fallback FSVO pack from previous release
+        if: steps.build_fsvo.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'fsvo-*' \
+            --dir /tmp/catalogs-raw/fsvo || true
+
       - name: Build TFDA pack
+        id: build_tfda
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source tfda --output /tmp/catalogs-raw/tfda
-      
+
+      - name: Fallback TFDA pack from previous release
+        if: steps.build_tfda.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'tfda-*' \
+            --dir /tmp/catalogs-raw/tfda || true
+
       - name: Build USDA pack
+        id: build_usda
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source usda --output /tmp/catalogs-raw/usda
 
+      - name: Fallback USDA pack from previous release
+        if: steps.build_usda.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'usda-*' \
+            --dir /tmp/catalogs-raw/usda || true
+
       - name: Build NIH DSLD pack
+        id: build_dsld
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source dsld --output /tmp/catalogs-raw/dsld
 
+      - name: Fallback NIH DSLD pack from previous release
+        if: steps.build_dsld.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'dsld-*' \
+            --dir /tmp/catalogs-raw/dsld || true
+
       - name: Build Open Food Facts pack
+        id: build_off
         continue-on-error: true
         run: |
           python3 catalog-pipeline/catalogs.py --source off --off-countries en:france --output /tmp/catalogs-raw/off
-          
+
+      - name: Fallback Open Food Facts pack from previous release
+        if: steps.build_off.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download nutrition-catalogs \
+            --repo ${{ github.repository }} \
+            --pattern 'off-*' \
+            --dir /tmp/catalogs-raw/off || true
+
       - name: Merge and validate packs
         run: |
           python3 catalog-pipeline/merge.py \
@@ -68,7 +138,7 @@ jobs:
         with:
           tag_name: nutrition-catalogs
           name: "Nutrition Catalogs (Automated Monthly Update)"
-          body: "Packs nutritionnels officiels compilés depuis CIQUAL, FSVO, TFDA, USDA, NIH DSLD. Mis à jour automatiquement."
+          body: "Packs nutritionnels officiels compilés depuis CIQUAL, FSVO, TFDA, USDA, NIH DSLD et Open Food Facts (OFF, périmètre France). Mis à jour automatiquement."
           files: /tmp/catalogs-dist/*
           draft: false
           prerelease: false
@@ -82,4 +152,3 @@ jobs:
           git add .
           git commit -m "chore(catalogs): update distribution artifacts"
           git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git catalogs-dist
-          
