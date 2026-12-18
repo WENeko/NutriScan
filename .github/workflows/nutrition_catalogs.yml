@@ -50,15 +50,17 @@ jobs:
         env:
           CIQUAL_URL: ${{ vars.CIQUAL_URL }}
         run: |
-          if [ -n "${{ vars.CIQUAL_FRAGMENTS_URL }}" ]; then
-            curl -fsSL "${{ vars.CIQUAL_FRAGMENTS_URL }}" -o /tmp/ciqual-fragments.zip
-            python3 catalog-pipeline/catalogs.py \
-              --source ciqual \
-              --input /tmp/ciqual-fragments.zip \
-              --output /tmp/catalogs-raw/ciqual
+          if python3 catalog-pipeline/catalogs.py \
+            --source ciqual \
+            --output /tmp/catalogs-raw/ciqual; then
+            echo "CIQUAL built from primary source"
           else
+            echo "Primary CIQUAL failed; trying ciqual.anses.fr fallback"
+            python3 catalog-pipeline/fetch_ciqual_web.py \
+              --output /tmp/ciqual-fragments.jsonl
             python3 catalog-pipeline/catalogs.py \
               --source ciqual \
+              --input /tmp/ciqual-fragments.jsonl \
               --output /tmp/catalogs-raw/ciqual
           fi
 
