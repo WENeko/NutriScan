@@ -72,4 +72,14 @@ jobs:
           files: /tmp/catalogs-dist/*
           draft: false
           prerelease: false
+
+      - name: Deploy to catalogs-dist branch
+        run: |
+          cd /tmp/catalogs-dist
+          git init -b catalogs-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore(catalogs): update distribution artifacts"
+          git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git catalogs-dist
           
