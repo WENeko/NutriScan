@@ -58,8 +58,8 @@ jobs:
             echo "Primary CIQUAL failed; trying ciqual.anses.fr fallback"
             python3 catalog-pipeline/fetch_ciqual_web.py \
               --output /tmp/ciqual-fragments.jsonl
-          head -n 1 /tmp/ciqual-fragments.jsonl | python3 -c "import sys, json; d=json.loads(sys.stdin.read()); print(d['alim_code'], d['alim_nom_fr'], list(d['nutrients'].items())[:8])"
-          python3 catalog-pipeline/catalogs.py \
+            head -n 1 /tmp/ciqual-fragments.jsonl | python3 -c "import sys, json; d=json.loads(sys.stdin.read()); print(d['alim_code'], d['alim_nom_fr'], list(d['nutrients'].items())[:8])"
+            python3 catalog-pipeline/catalogs.py \
               --source ciqual \
               --input /tmp/ciqual-fragments.jsonl \
               --output /tmp/catalogs-raw/ciqual
