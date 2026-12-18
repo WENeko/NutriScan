@@ -261,25 +261,14 @@ def main():
         upstream, paths = [], args.input or []
         if not paths:
             urls = discover(args.source)
-            last_error = None
-            for url in urls:
-                try:
-                    temp_paths, temp_upstream = [], []
-                    for index, target_url in enumerate([url] if len(urls) > 1 else urls):
-                        path = Path(tmp) / ('input-' + str(index) + ('.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'))
-                        temp_upstream.append(download(target_url, path))
-                        temp_paths.append(str(path))
-                    paths = temp_paths
-                    upstream = temp_upstream
-                    break
-                except Exception as exc:
-                    last_error = exc
-            if not paths and last_error is not None:
-                raise last_error
+            for index, url in enumerate(urls):
+                path = Path(tmp) / ('input-' + str(index) + ('.xlsx' if args.source in ('ciqual', 'fsvo') else '.bin'))
+                upstream.append(download(url, path))
+                paths.append(str(path))
         result = build(args.source, paths, args.output, countries, upstream=upstream)
         print(json.dumps({'source': args.source, 'count': result['count'], 'revision': result['revision']}))
 
 
 if __name__ == '__main__':
     main()
-                        
+        
