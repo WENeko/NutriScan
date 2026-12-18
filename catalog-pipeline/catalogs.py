@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent
 SOURCES = json.loads((ROOT / 'sources.json').read_text())
 USER_AGENT = 'NutriScan-CatalogBuilder/1.0 (official open datasets; monthly refresh)'
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+DEFAULT_MAX_DOWNLOAD_BYTES = int(os.environ.get('CATALOG_MAX_DOWNLOAD_BYTES', str(64 * 1024**3)))
 
 
 def canonical(value):
@@ -90,7 +91,6 @@ def discover(source):
         return [u.strip() for u in override.split('|') if u.strip()]
 
     if source == 'ciqual':
-        # Discover the newest published French workbook within ANSES's official dataset.
         metadata = 'https://entrepot.recherche.data.gouv.fr/api/datasets/:persistentId/?persistentId=doi:10.57745/RDMHWY'
         try:
             with open_url(metadata) as response:
@@ -145,12 +145,12 @@ def discover(source):
         raise
 
 
-def download(url, destination, max_bytes=12 * 1024**3):
+def download(url, destination, max_bytes=DEFAULT_MAX_DOWNLOAD_BYTES):
     with open_url(url) as response, open(destination, 'wb') as out:
         total = 0
         while chunk := response.read(1024 * 1024):
             total += len(chunk)
-            if total > max_bytes:
+            if max_bytes is not None and total > max_bytes:
                 raise ValueError('Download exceeds configured size limit')
             out.write(chunk)
         if not total:
@@ -179,7 +179,6 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = SOURCES[source]
-    # Disk spool bounds memory, deduplicates by provider ID and gives deterministic order.
     with tempfile.TemporaryDirectory() as tmp:
         db = sqlite3.connect(str(Path(tmp) / 'spool.db'))
         db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT NOT NULL)')
