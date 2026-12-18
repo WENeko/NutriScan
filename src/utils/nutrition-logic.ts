@@ -344,3 +344,39 @@ export function getCustomMicroInfo(
   return `${label}.${target || ` Nutriment personnalisé.`}`;
 }
 
+/**
+ * Calcule l'énergie Atwater en fallback uniquement si les calories officielles sont absentes.
+ * Préserve les coefficients spécifiques officiels (CIQUAL/USDA) sans recalcul forcé.
+ */
+export function computeAtwaterEnergy(macros: {
+  proteins: number;
+  carbs: number;
+  fats: number;
+  fiber?: number;
+  polyols?: number;
+}): number {
+  const p = Math.max(0, macros.proteins || 0);
+  const c = Math.max(0, macros.carbs || 0);
+  const f = Math.max(0, macros.fats || 0);
+  const fiberKcal = Math.max(0, macros.fiber || 0) * 2;
+  const polyolKcal = Math.max(0, macros.polyols || 0) * 2.4;
+  return Math.round(p * 4 + c * 4 + f * 9 + fiberKcal + polyolKcal);
+}
+
+/**
+ * Calcule les glucides nets selon la convention de la base de données :
+ * - 'available' (CIQUAL, FSVO) : glucides déjà nets de base.
+ * - 'total_by_difference' (USDA, TFDA) : fibres incluses, donc déduites.
+ */
+export function computeNetCarbs(
+  totalCarbs: number,
+  fiber?: number,
+  polyols?: number,
+  convention?: string
+): number {
+  const carbs = Math.max(0, totalCarbs || 0);
+  if (convention === "available") return carbs;
+  const deductedFiber = Math.max(0, fiber || 0);
+  const deductedPolyols = Math.max(0, polyols || 0);
+  return Math.max(0, Math.round((carbs - deductedFiber - deductedPolyols) * 10) / 10);
+}
