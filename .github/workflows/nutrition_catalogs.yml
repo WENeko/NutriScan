@@ -146,6 +146,61 @@ jobs:
             --pattern 'off-*' \
             --dir /tmp/catalogs-raw/off || true
 
+      - name: Validate source manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          raw_root = Path('/tmp/catalogs-raw')
+          sources = ('ciqual', 'fsvo', 'tfda', 'usda', 'dsld', 'off')
+          warnings = []
+          valid_sources = 0
+
+          for src in sources:
+              src_dir = raw_root / src
+              manifest_path = src_dir / f'{src}-manifest.json'
+              if not manifest_path.is_file():
+                  warnings.append(f'{src}: manifest missing')
+                  continue
+              try:
+                  data = json.loads(manifest_path.read_text(encoding='utf-8'))
+              except Exception as exc:
+                  warnings.append(f'{src}: invalid JSON ({exc})')
+                  manifest_path.unlink(missing_ok=True)
+                  continue
+              chunks = data.get('chunks') or []
+              count = int(data.get('count') or 0)
+              if not data.get('revision') or not chunks or count <= 0:
+                  warnings.append(f'{src}: incomplete manifest (count={count}, chunks={len(chunks)})')
+                  manifest_path.unlink(missing_ok=True)
+                  continue
+              missing_chunks = [ch['file'] for ch in chunks if not (src_dir / ch['file']).is_file()]
+              if missing_chunks:
+                  warnings.append(f'{src}: missing chunks {missing_chunks}')
+                  manifest_path.unlink(missing_ok=True)
+                  continue
+              valid_sources += 1
+
+          if warnings:
+              print('Manifest warnings:\n' + '\n'.join(f'  - {w}' for w in warnings))
+          print(f'Valid source manifests: {valid_sources}/{len(sources)}')
+
+          prev_path = Path('/tmp/prev-manifest.json')
+          if prev_path.is_file():
+              if prev_path.stat().st_size == 0:
+                  prev_path.unlink()
+              else:
+                  try:
+                      prev = json.loads(prev_path.read_text(encoding='utf-8'))
+                      if not isinstance(prev, dict) or not isinstance(prev.get('sources'), dict):
+                          print('Warning: previous manifest has unexpected structure; ignoring')
+                          prev_path.unlink()
+                  except Exception as exc:
+                      print(f'Warning: invalid previous manifest ({exc}); ignoring')
+                      prev_path.unlink()
+          PY
+
       - name: Merge and validate packs
         run: |
           PREV_ARG=""
