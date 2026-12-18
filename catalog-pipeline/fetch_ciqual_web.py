@@ -104,5 +104,87 @@ def fetch_hits(limit=0, page_size=PAGE_SIZE, delay=0.15):
         if len(hits) < current_size:
             break
         if delay > 0 and offset < target:
-            time.
-            
+            time.sleep(delay)
+
+    if not all_hits:
+        raise RuntimeError('Aucun hit retourné par Elasticsearch Ciqual')
+    return all_hits
+
+
+def normalize_hit(hit):
+    src = hit.get('_source') if isinstance(hit, dict) else None
+    if not isinstance(src, dict):
+        return None
+
+    code = str(src.get('code') or src.get('alim_code') or hit.get('_id') or '').strip()
+    name = str(src.get('nomFr') or src.get('alim_nom_fr') or src.get('name') or '').strip()
+    if not code or not name:
+        return None
+
+    nutrients = {}
+    compos = src.get('compos') or []
+    if isinstance(compos, list):
+        for comp in compos:
+            if not isinstance(comp, dict):
+                continue
+            label = str(
+                comp.get('constNomFr')
+                or comp.get('nomConst')
+                or comp.get('libelle')
+                or comp.get('name')
+                or ''
+            ).strip()
+            val = comp.get('compoTeneur')
+            if val is None:
+                val = comp.get('teneur')
+            if label and val not in (None, '', '-'):
+                nutrients[label] = str(val).strip()
+
+    if not nutrients and isinstance(src.get('constituant'), dict):
+        for k, v in src['constituant'].items():
+            if v not in (None, '', '-'):
+                nutrients[str(k)] = v
+
+    return {
+        'alim_code': code,
+        'alim_nom_fr': name,
+        'nutrients': nutrients,
+    }
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--output', required=True, help='Fichier .jsonl de sortie')
+    p.add_argument('--limit', type=int, default=0, help='Limiter le nombre de fiches (0 = tout)')
+    p.add_argument('--page-size', type=int, default=PAGE_SIZE, help='Taille de page (max 1000)')
+    p.add_argument('--delay', type=float, default=0.15, help='Pause entre pages (secondes)')
+    args = p.parse_args()
+
+    hits = fetch_hits(limit=args.limit, page_size=args.page_size, delay=args.delay)
+
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    written = 0
+    with_nutrients = 0
+    with out.open('w', encoding='utf-8') as f:
+        for hit in hits:
+            rec = normalize_hit(hit)
+            if not rec:
+                continue
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
+            written += 1
+            if rec['nutrients']:
+                with_nutrients += 1
+
+    if not written:
+        raise RuntimeError('0 fiche Ciqual normalisée depuis Elasticsearch')
+    print(
+        f'[fetch_ciqual_web] écrit {written} fiches (dont {with_nutrients} avec nutriments) dans {out}',
+        file=sys.stderr,
+    )
+
+
+if __name__ == '__main__':
+    main()
+    
