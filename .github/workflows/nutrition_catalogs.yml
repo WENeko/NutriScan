@@ -30,6 +30,20 @@ jobs:
         run: |
           mkdir -p /tmp/catalogs-raw/{ciqual,fsvo,tfda,usda,dsld,off} /tmp/catalogs-dist
 
+      - name: Fetch previous manifest for guardrails
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -f /tmp/prev-manifest.json
+          if curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/catalogs-dist/manifest.json" -o /tmp/prev-manifest.json; then
+            echo "Previous manifest loaded from catalogs-dist"
+          else
+            gh release download nutrition-catalogs \
+              --repo ${{ github.repository }} \
+              --pattern 'manifest.json' \
+              --output /tmp/prev-manifest.json || true
+          fi
+
       - name: Build CIQUAL pack
         id: build_ciqual
         continue-on-error: true
@@ -41,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/ciqual && mkdir -p /tmp/catalogs-raw/ciqual
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'ciqual-*' \
@@ -57,6 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/fsvo && mkdir -p /tmp/catalogs-raw/fsvo
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'fsvo-*' \
@@ -73,6 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/tfda && mkdir -p /tmp/catalogs-raw/tfda
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'tfda-*' \
@@ -89,6 +106,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/usda && mkdir -p /tmp/catalogs-raw/usda
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'usda-*' \
@@ -105,6 +123,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/dsld && mkdir -p /tmp/catalogs-raw/dsld
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'dsld-*' \
@@ -121,6 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf /tmp/catalogs-raw/off && mkdir -p /tmp/catalogs-raw/off
           gh release download nutrition-catalogs \
             --repo ${{ github.repository }} \
             --pattern 'off-*' \
@@ -128,10 +148,15 @@ jobs:
 
       - name: Merge and validate packs
         run: |
+          PREV_ARG=""
+          if [ -s /tmp/prev-manifest.json ]; then
+            PREV_ARG="--previous /tmp/prev-manifest.json"
+          fi
           python3 catalog-pipeline/merge.py \
             --input /tmp/catalogs-raw \
             --output /tmp/catalogs-dist \
-            --repository ${{ github.repository }}
+            --repository ${{ github.repository }} \
+            $PREV_ARG
 
       - name: Publish to GitHub Release (tag nutrition-catalogs)
         uses: softprops/action-gh-release@v2
@@ -152,3 +177,4 @@ jobs:
           git add .
           git commit -m "chore(catalogs): update distribution artifacts"
           git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git catalogs-dist
+          
