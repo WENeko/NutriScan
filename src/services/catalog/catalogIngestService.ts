@@ -52,7 +52,7 @@ export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promis
 
 
 const GITHUB_REPO = "WENeko/NutriScan";
-const CATALOG_BASE_URL = `https://github.com/${GITHUB_REPO}/releases/download/nutrition-catalogs`;
+const CATALOG_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/catalogs-dist`;
 
 export interface CatalogManifestChunk {
   file: string;
