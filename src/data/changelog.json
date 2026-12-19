@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-19-catalog-manual-search",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["Recherche manuelle instantanée et hors-ligne dans les bases officielles téléchargées, depuis Mes Produits et l’ajout d’un aliment à un repas ; tolérante aux accents et aux mots partiels."] }]
+    },
+    {
       "id": "2026-12-18-offline-nutrition-catalogs",
       "sections": [
         { "title": "Bases nutritionnelles", "items": ["Téléchargement et résolution hors-ligne des tables officielles (CIQUAL, FSVO, USDA) directement depuis SQLite."] },

@@ -32,7 +32,9 @@ import { resolveCloudChoice } from "@/services/hybrid/cloudHybridService";
 import { observedNutrient, safeNutrient } from "@/utils/nutrient-value";
 import { enqueueMeal, listQueuedMeals, removeQueuedMeal, type QueuedMeal } from "@/lib/offlineMealQueue";
 import { useOfflineMealResume } from "@/hooks/useOfflineMealResume";
-import { NUTRIENTS_STD_LIST, type MicroNutrientFields } from "@/utils/nutrition-logic";
+import { NUTRIENTS_STD_LIST, computeAtwaterEnergy, type MicroNutrientFields } from "@/utils/nutrition-logic";
+import CatalogSuggestions from "@/components/CatalogSuggestions";
+import type { LocalCatalogRecord } from "@/services/local-db/foodCatalogDb";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -828,6 +830,30 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     setManualIsCooked(false);
   };
 
+  /** Ajout direct depuis une base officielle locale : aucun appel réseau, micros absents laissés vides. */
+  const addCatalogItem = (r: LocalCatalogRecord) => {
+    const p = r.per100;
+    const weight = parseFloat(manualItem.weight.replace(",", ".")) || 100;
+    const factor = (manualIsCooked ? weight / RAW_TO_COOKED_RATIO : weight) / 100;
+    const proteins = p.proteins ?? 0, carbs = p.carbs ?? 0, fats = p.fats ?? 0;
+    const kcal = p.calories ?? computeAtwaterEnergy({ proteins, carbs, fats, fiber: p.fiber });
+    setItems((prev) => [...prev, {
+      name: r.name + (manualIsCooked ? " (cuit)" : ""),
+      quantity: `${weight}g`,
+      calories: Math.round(kcal * factor),
+      proteins: roundNutrient(proteins * factor),
+      carbs: roundNutrient(carbs * factor),
+      fats: roundNutrient(fats * factor),
+      protDensity: proteins / 100, carbsDensity: carbs / 100, fatsDensity: fats / 100,
+      isCooked: manualIsCooked,
+      ...Object.fromEntries(NUTRIENTS_STD_LIST.filter((n) => p[n.key] != null).map((n) => [n.key, roundNutrient(p[n.key] * factor)])),
+    } as MealItem]);
+    toast({ title: `${r.name} ajouté`, description: `Portion : ${weight}g${manualIsCooked ? " (cuit)" : ""}` });
+    setManualItem({ name: "", weight: "" });
+    setAddingManual(false);
+    setManualIsCooked(false);
+  };
+
   const computeTotals = () =>
     items.reduce(
       (acc, item) => ({
@@ -1282,6 +1308,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
                   className="h-8 text-sm rounded-lg w-24"
                 />
               </div>
+              <CatalogSuggestions query={manualItem.name} onPick={addCatalogItem} excludeSources={["dsld"]} />
               <div className="flex gap-2">
                 <button
                   onClick={() => setManualIsCooked(false)}

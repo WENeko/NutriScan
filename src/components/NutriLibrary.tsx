@@ -9,6 +9,8 @@ import NumericInput from "./NumericInput";
 import BarcodeScanner from "./BarcodeScanner";
 import RecipeBuilder from "./RecipeBuilder";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
+import CatalogSuggestions from "@/components/CatalogSuggestions";
+import type { LocalCatalogRecord } from "@/services/local-db/foodCatalogDb";
 import { useMicroCategories } from "@/hooks/useMicroCategories";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { stdFromPer100, per100FromStd, PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
@@ -384,6 +386,31 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
     (f.brand && f.brand.toLowerCase().includes(search.toLowerCase()))
   );
 
+  /** Pré-remplit la fiche depuis une base officielle ; l'utilisateur vérifie puis enregistre. */
+  const pickCatalog = (r: LocalCatalogRecord) => {
+    const p = r.per100;
+    if (r.source === "dsld") {
+      setSuppPerUnit(p);
+      setSuppCalories(p.calories || 0);
+      setForm({ ...emptyFood, name: r.name });
+      setCreateMode("supplement");
+    } else {
+      setForm({
+        ...emptyFood,
+        name: r.name,
+        calories_per_100g: p.calories ?? 0,
+        proteins_per_100g: p.proteins ?? 0,
+        carbs_per_100g: p.carbs ?? 0,
+        fats_per_100g: p.fats ?? 0,
+        ...Object.fromEntries(Object.entries(PER100_FIELD_TO_STDKEY).filter(([, k]) => p[k] != null).map(([f, k]) => [f, p[k]])),
+        nutrients_std: Object.fromEntries(NUTRIENTS_STD_LIST.filter((n) => p[n.key] != null).map((n) => [n.key, p[n.key]])),
+      });
+      setCreateMode("manual");
+    }
+    setSearch("");
+    setCreating(true);
+  };
+
   const updateField = (field: string, value: string | number) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
@@ -741,6 +768,8 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher..." className="pl-9 h-10 rounded-xl" />
       </div>
+
+      <CatalogSuggestions query={search} onPick={pickCatalog} />
 
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
