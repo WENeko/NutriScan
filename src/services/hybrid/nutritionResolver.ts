@@ -21,7 +21,7 @@ import {
   computeAtwaterEnergy,
   computeNetCarbs,
 } from "@/utils/nutrition-logic";
-import { searchLocalFoodCatalog } from "@/services/local-db/foodCatalogDb";
+import { searchGuardedCatalog } from "./catalogGuard";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { extractOffNutrients, OFF_MACRO_DEFS } from "../../../supabase/functions/_shared/offNutrients";
@@ -290,7 +290,7 @@ export async function resolveFoodItem(query: FoodQuery, opts: ResolveOptions = {
 
     // 2bis) Catalogues officiels téléchargés en SQLite (CIQUAL, FSVO, USDA, etc.)
   if (!per100 && !cloudOnly) {
-    const localHits = await searchLocalFoodCatalog(query.name, 1);
+    const localHits = await searchGuardedCatalog(query.name, 1, !!opts.fromImage);
     if (localHits.length > 0 && localHits[0]?.per100) {
       const hit = localHits[0];
       per100 = { ...hit.per100 };

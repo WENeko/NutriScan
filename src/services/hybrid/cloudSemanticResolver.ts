@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
 import { FOOD_REFERENCE_TABLE } from "./foodReferenceTable";
-import { searchLocalFoodCatalog } from "@/services/local-db/foodCatalogDb";
+import { searchGuardedCatalog } from "./catalogGuard";
 import { CLOUD_FOOD_REFERENCES } from "./cloudFoodReferences";
 import {
   per100FromLibraryRow,
@@ -26,7 +26,7 @@ export async function resolveCloudFoodItems(
 
   // Candidats pertinents issus des bases officielles téléchargées en SQLite local
   const catalogHits = await Promise.all(
-    queries.map((q) => searchLocalFoodCatalog(q.name, 5).catch(() => []))
+    queries.map((q) => searchGuardedCatalog(q.name, 5, !!opts.fromImage).catch(() => []))
   );
   const localCatalogCandidates = catalogHits.flat().map((hit) => ({
     id: `reference:${hit.id}`,

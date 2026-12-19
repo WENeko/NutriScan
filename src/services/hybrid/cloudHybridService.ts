@@ -19,7 +19,8 @@ import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { completeMissingMicros } from "./microCompletion";
 import { resolveCloudFoodItems } from "./cloudSemanticResolver";
-import { type FoodQuery, type ResolutionSource, type ResolvedFoodItem } from "./nutritionResolver";
+import { resolveFoodItem, type FoodQuery, type ResolutionSource, type ResolvedFoodItem } from "./nutritionResolver";
+import { findLocalChoiceRecord, suggestLocalChoices } from "./catalogGuard";
 import { buildMealName, sumTotals, type HybridPipelineMetrics, type HybridProgressEvent } from "@/services/hybridAnalysisService";
 
 export const CLOUD_HYBRID_LABEL = "Hybride cloud (vision + bases officielles)";
@@ -97,6 +98,21 @@ export async function resolveCloudChoice(
     unitLabel: opts.unitLabel,
     detectionConfidence: 1,
   };
+
+  // Fiche officielle locale au nom exact : permutation immédiate, sans réseau.
+  const fromImage = opts.fromImage ?? true;
+  const local = await findLocalChoiceRecord(name, fromImage);
+  if (local) {
+    const item = await resolveFoodItem(query, {
+      customFoods: opts.custom_foods,
+      customNutrients,
+      fromImage,
+      allowNetwork: false,
+      allowMicroLlm: false,
+      cloudRecord: { per100: local.per100, source: "reference", id: local.id, name: local.name },
+    });
+    return { ...item, food_name: item.name };
+  }
 
   const resolved = await resolveCloudFoodItems([query], {
     customFoods: opts.custom_foods,
@@ -187,6 +203,15 @@ export async function analyzeMealCloudHybrid(
     (items.reduce((acc, i) => acc + (Number(i.confidence) || 0), 0) / items.length) * 100,
   );
 
+  // Choix alternatifs : ceux de la vision d'abord, complétés par les fiches officielles locales.
+  const choiceLists = await Promise.all(
+    items.map(async (item, i) => {
+      const vision = pairs[i]?.choices ?? [];
+      const local = await suggestLocalChoices(item.name, mode === "photo", vision).catch(() => []);
+      return [...vision, ...local].slice(0, 4);
+    }),
+  );
+
   const result: CloudHybridResult = {
     meal_name: String(cloud?.meal_name ?? "").trim() || buildMealName(items),
     confidence_score: Math.max(1, Math.min(100, confidence)),
@@ -194,7 +219,7 @@ export async function analyzeMealCloudHybrid(
     items: items.map((item, i) => ({
       ...item,
       food_name: item.name,
-      ...(pairs[i]?.choices.length ? { choices: pairs[i].choices } : {}),
+      ...(choiceLists[i].length ? { choices: choiceLists[i] } : {}),
     })),
     total_summary: sumTotals(items, customKeys),
     pipeline: {
