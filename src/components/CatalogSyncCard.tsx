@@ -77,7 +77,7 @@ export const CatalogSyncCard: React.FC = () => {
           const storedRev = localStorage.getItem(`nutriscan_catalog_rev_${source.key}`);
           const storedDate = localStorage.getItem(`nutriscan_catalog_date_${source.key}`);
 
-          const remoteDateRaw = (remoteMeta as any)?.checkedAt || manifest?.generatedAt;
+          const remoteDateRaw = remoteMeta?.checkedAt || manifest?.generatedAt;
           const pubDate = remoteDateRaw
             ? new Date(remoteDateRaw).toLocaleDateString("fr-FR", {
                 day: "numeric",

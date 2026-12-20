@@ -41,13 +41,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rm -f /tmp/prev-manifest.json
-          if curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/catalogs-dist/manifest.json" -o /tmp/prev-manifest.json; then
+          if curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/catalogs-dist/catalogs.json" -o /tmp/prev-manifest.json; then
             echo "Previous manifest loaded from catalogs-dist"
+          elif curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/catalogs-dist/manifest.json" -o /tmp/prev-manifest.json; then
+            echo "Legacy manifest loaded from catalogs-dist"
           else
             gh release download nutrition-catalogs \
               --repo ${{ github.repository }} \
-              --pattern 'manifest.json' \
-              --output /tmp/prev-manifest.json || true
+              --pattern 'catalogs.json' \
+              --output /tmp/prev-manifest.json || gh release download nutrition-catalogs \
+                --repo ${{ github.repository }} \
+                --pattern 'manifest.json' \
+                --output /tmp/prev-manifest.json || true
           fi
 
       - name: Build CIQUAL pack

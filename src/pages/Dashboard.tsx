@@ -50,6 +50,7 @@ import { toast } from "@/hooks/use-toast";
 import { resolveWidgetTheme, COLORS_CHANGED_EVENT } from "@/lib/themeColors";
 import { useBackHandler } from "@/lib/backNavigation";
 import { useHasUpdate } from "@/services/appUpdate";
+import { useCatalogUpdateCheck } from "@/hooks/useCatalogUpdateCheck";
 
 
 
@@ -74,6 +75,7 @@ interface Meal {
 }
 
 const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
+  const outdatedCatalogs = useCatalogUpdateCheck();
   const [editingLayout, setEditingLayout] = useState(false);
   const { settings: mealTargetSettings } = useMealTargets(userId);
   const [showMealTargetSettings, setShowMealTargetSettings] = useState(false);
@@ -770,6 +772,24 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                   </div>
                 </div>
                 <span className="text-xs font-semibold text-amber-500">Configurer</span>
+              </button>
+            )}
+
+            {outdatedCatalogs.length > 0 && (
+              <button
+                onClick={() => setShowDataSources(true)}
+                className="w-full flex items-center gap-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-left animate-fade-up"
+              >
+                <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+                <div className="flex-1">
+                  <div className="font-semibold text-sm">Mise à jour des catalogues disponible</div>
+                  <div className="text-xs text-muted-foreground">
+                    {outdatedCatalogs.length === 1
+                      ? "Une base nutritionnelle installée a une nouvelle révision."
+                      : `${outdatedCatalogs.length} bases nutritionnelles installées ont une nouvelle révision.`}
+                  </div>
+                </div>
+                <span className="text-xs font-semibold text-amber-500">Consulter</span>
               </button>
             )}
 

@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,10 +47,14 @@ def merge(input_dir, output_dir, repository, previous=None):
                 raise ValueError('More than 30% of records lost; manual investigation required')
             if not previous_entry or previous_entry['revision'] != entry['revision']:
                 changed.append(source)
+                entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
+            elif previous_entry.get('checkedAt'):
+                entry['checkedAt'] = previous_entry['checkedAt']
+            else:
+                entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
             for chunk in entry['chunks']:
                 shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
                 chunk['url'] = base + chunk['file']
-            entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
             sources[source] = entry
         except Exception as error:
             failures.append(source + ': ' + str(error))
@@ -60,7 +65,22 @@ def merge(input_dir, output_dir, repository, previous=None):
         'errors': failures,
         'changedSources': changed,
     }
-    (out / 'manifest.json').write_bytes(canonical(manifest))
+    (out / 'catalogs.json').write_bytes(canonical(manifest))
+    revision_manifest = {
+        'schemaVersion': 1,
+        'generatedAt': manifest['generatedAt'],
+        'sources': {
+            source: {
+                'revision': entry['revision'],
+                'checkedAt': entry['checkedAt'],
+            }
+            for source, entry in sorted(sources.items())
+        },
+    }
+    revision_bytes = canonical(revision_manifest)
+    if len(revision_bytes) >= 1024:
+        raise ValueError(f'Compact revision manifest exceeds 1 KB ({len(revision_bytes)} bytes)')
+    (out / 'manifest.json').write_bytes(revision_bytes)
     return manifest
 
 

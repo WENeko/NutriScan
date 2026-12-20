@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  fetchCatalogManifest,
+  fetchCatalogRevisionManifest,
   getLocalCatalogCounts,
   syncCatalogSources,
-  CatalogManifest,
+  CatalogRevisionManifest,
 } from "@/services/catalog/catalogIngestService";
 
 export function useCatalogSync() {
-  const [manifest, setManifest] = useState<CatalogManifest | null>(null);
+  const [manifest, setManifest] = useState<CatalogRevisionManifest | null>(null);
   const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
   const [syncingSource, setSyncingSource] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function useCatalogSync() {
       setLocalCounts(counts);
 
       try {
-        const remoteManifest = await fetchCatalogManifest();
+        const remoteManifest = await fetchCatalogRevisionManifest();
         setManifest(remoteManifest);
       } catch {
         // Manifeste distant inaccessible (hors-ligne), les comptes locaux restent opérationnels
