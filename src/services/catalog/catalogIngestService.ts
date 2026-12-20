@@ -146,7 +146,17 @@ export async function syncCatalogSources(
       }
     }
   }
-
+      // Enregistrement de la révision locale après succès
+      try {
+        localStorage.setItem(`nutriscan_catalog_rev_${sourceKey}`, sourceMeta.revision);
+        localStorage.setItem(
+          `nutriscan_catalog_date_${sourceKey}`,
+          (sourceMeta as any).checkedAt || manifest.generatedAt
+        );
+      } catch {
+        // Ignorer les erreurs éventuelles de quota localStorage
+      }
+  
   return grandTotalInserted;
 }
 
