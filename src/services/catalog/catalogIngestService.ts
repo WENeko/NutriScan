@@ -153,3 +153,38 @@ export async function syncCatalogSources(
 // Conserve l'ancien nom pour rétrocompatibilité
 export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
   syncCatalogSources(["ciqual"], onProgress);
+
+/**
+ * Récupère le manifeste distant décrivant les catalogues et leurs révisions.
+ */
+export async function fetchCatalogManifest(): Promise<CatalogManifest> {
+  const manifestRes = await fetch(`${CATALOG_BASE_URL}/manifest.json`, {
+    headers: { Accept: "application/json" },
+  });
+
+  if (!manifestRes.ok) {
+    throw new Error(
+      `Impossible de joindre le catalogue (statut ${manifestRes.status}). Vérifiez votre connexion.`
+    );
+  }
+
+  return manifestRes.json();
+}
+
+/**
+ * Compte le nombre d'aliments stockés en local dans SQLite par source.
+ */
+export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
+  try {
+    const rows = await queryLocalRows<{ source: string; count: number }>(
+      "SELECT source, COUNT(*) as count FROM food_reference_catalog GROUP BY source"
+    );
+    const counts: Record<string, number> = {};
+    for (const r of rows) {
+      counts[r.source] = r.count;
+    }
+    return counts;
+  } catch {
+    return {};
+  }
+}
