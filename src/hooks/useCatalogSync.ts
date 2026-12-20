@@ -1,44 +1,67 @@
-import { useState, useEffect } from "react";
-import { queryLocalRows } from "@/services/local-db/sqlite-client";
-import { syncCatalogSources } from "@/services/catalog/catalogIngestService";
+import { useState, useEffect, useCallback } from "react";
+import {
+  fetchCatalogManifest,
+  getLocalCatalogCounts,
+  syncCatalogSources,
+  CatalogManifest,
+} from "@/services/catalog/catalogIngestService";
 
 export function useCatalogSync() {
-  const [catalogCount, setCatalogCount] = useState<number | null>(null);
-  const [syncing, setSyncing] = useState(false);
+  const [manifest, setManifest] = useState<CatalogManifest | null>(null);
+  const [localCounts, setLocalCounts] = useState<Record<string, number>>({});
+  const [syncingSource, setSyncingSource] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ source: string; current: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
 
-  const checkCount = async () => {
+  const refreshData = useCallback(async () => {
     try {
-      const rows = await queryLocalRows<{ count: number }>(
-        "SELECT COUNT(*) as count FROM food_reference_catalog"
-      );
-      setCatalogCount(rows[0]?.count ?? 0);
-    } catch {
-      setCatalogCount(0);
-    }
-  };
+      const counts = await getLocalCatalogCounts();
+      setLocalCounts(counts);
 
-  const startSync = async () => {
-    if (syncing) return;
-    setSyncing(true);
-    setError(null);
-    try {
-      await syncCatalogSources(undefined, (source, current, total) => {
-        setProgress({ source, current, total });
-      });
-      await checkCount();
+      try {
+        const remoteManifest = await fetchCatalogManifest();
+        setManifest(remoteManifest);
+      } catch {
+        // Manifeste distant inaccessible (hors-ligne), les comptes locaux restent opérationnels
+      }
     } catch (err: any) {
-      setError(err?.message || "Erreur de synchronisation du catalogue");
+      setError(err?.message || "Erreur de lecture des bases locales");
+    }
+  }, []);
+
+  const syncSingleSource = async (sourceKey: string) => {
+    if (syncingSource) return;
+    setSyncingSource(sourceKey);
+    setError(null);
+    setProgress(null);
+
+    try {
+      await syncCatalogSources([sourceKey], (_src, current, total) => {
+        setProgress({ current, total });
+      });
+      await refreshData();
+    } catch (err: any) {
+      setError(err?.message || `Erreur lors de la mise à jour de ${sourceKey}`);
     } finally {
-      setSyncing(false);
+      setSyncingSource(null);
       setProgress(null);
     }
   };
 
   useEffect(() => {
-    void checkCount();
-  }, []);
+    void refreshData();
+  }, [refreshData]);
 
-  return { catalogCount, syncing, error, progress, startSync };
+  const totalCatalogCount = Object.values(localCounts).reduce((acc, c) => acc + c, 0);
+
+  return {
+    manifest,
+    localCounts,
+    totalCatalogCount,
+    syncingSource,
+    progress,
+    error,
+    syncSingleSource,
+    refreshData,
+  };
 }
