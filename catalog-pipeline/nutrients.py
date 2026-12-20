@@ -58,13 +58,13 @@ LABELS = [
     ('sugar', r'^sucres\b|^sugars\b|^zucker'),
     ('saturated_fat', r'^ag satures|^fatty acids, saturated|^saturated fat$|^fettsauren, gesattigt'),
     ('polyols', r'^polyols'),
-    ('vitamin_b9_mcg', r'^folates totaux|^folate\b|^folat\b'),
+    ('vitamin_b9_mcg', r'^folates totaux|^vitamin[e]? b9\b|^folate\b|^folat\b'),
     ('vitamin_b12_mcg', r'^vitamin[e]? b12'),
     ('vitamin_d_mcg', r'^vitamin[e]? d\b'),
-    ('vitamin_k_mcg', r'^vitamin[e]? k\b|^phylloquinone|^menaquinone'),
+    ('vitamin_k_mcg', r'^vitamin[e]? k1?\b|^phylloquinone|^menaquinone'),
     ('vitamin_c_mg', r'^vitamin[e]? c\b'),
-    ('vitamin_e_mg', r'^vitamin[e]? e\b'),
-    ('vitamin_a_mcg', r'^vitamin a activity, rae'),
+    ('vitamin_e_mg', r'^vitamin[e]? e\b|^alpha-tocopherol'),
+    ('vitamin_a_mcg', r'^vitamin a activity, rae|^activite vitaminique a'),
     ('sodium_mg', r'^sodium\b|^natrium'),
     ('potassium_mg', r'^potassium\b|^kalium'),
     ('magnesium_mg', r'^magnesium'),
@@ -72,12 +72,14 @@ LABELS = [
     ('iron_mg', r'^fer\b|^iron\b|^eisen'),
     ('zinc_mg', r'^zinc|^zink'),
     ('phosphorus_mg', r'^phosphore|^phosphorus|^phosphor'),
+    ('copper_mg', r'^cuivre\b|^copper\b|^kupfer'),
+    ('manganese_mg', r'^manganese\b|^mangan\b'),
     ('selenium_mcg', r'^selenium|^selen'),
     ('iodine_mcg', r'^iode\b|^iodide|^iodine|^jod'),
     ('vitamin_b1_mg', r'^vitamin[e]? b1\b|^thiamin'),
     ('vitamin_b2_mg', r'^vitamin[e]? b2\b|^riboflavin'),
     ('vitamin_b3_mg', r'^vitamin[e]? b3\b|^niacin(?:e|\s*\(| equivalents?)'),
-    ('vitamin_b5_mg', r'^pantothenic|^pantothen'),
+    ('vitamin_b5_mg', r'^pantothenic|^pantothen|^vitamin[e]? b5\b'),
     ('vitamin_b6_mg', r'^vitamin[e]? b6\b'),
 ]
 
@@ -88,7 +90,7 @@ def label_key(label):
 
 
 def label_unit(label):
-    m = re.search(r'\((kcal|kj|g|mg|ug|mcg)(?:/100(?:g|ml))?\)', text(label))
+    m = re.search(r'\((kcal|kj|g|mg|ug|mcg)(?:\s*/\s*100\s*(?:g|ml))?\)', text(label))
     return m.group(1) if m else None
 
 

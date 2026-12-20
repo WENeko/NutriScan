@@ -337,6 +337,26 @@ def off(path, countries):
                 product = {**product, 'code': code, 'product_name': name}
                 yield off_food(product)
 
+# Colonnes Ciqual en double : la variante citée ici l'emporte sur les autres.
+_CIQUAL_PREFERRED = ('reglement ue', 'n x 6.25', 'folates totaux (')
+_CIQUAL_OMEGA3 = ('18:3', '20:5', '22:6')
+
+
+def _ciqual_value(raw_val):
+    """Valeur Ciqual brute -> (valeur, drapeau) ; None si non mesurée."""
+    if isinstance(raw_val, str):
+        s = raw_val.strip().lower().replace(',', '.')
+        if not s or s in ('-', 'nd', 'na'):
+            return None
+        if 'trace' in s:
+            return 0.0, 'trace'
+        if s.startswith('<'):
+            cleaned = re.sub(r'[^0-9.]', '', s)
+            return (float(cleaned) / 2.0, 'censored_lt') if cleaned else None
+        raw_val = s
+    return raw_val, None
+
+
 def _parse_ciqual_fragment(payload, fallback_code=None):
     """Normalise un fragment JSON/HTML de fiche Ciqual en enregistrement NutriScan."""
     if not isinstance(payload, dict):
@@ -348,40 +368,40 @@ def _parse_ciqual_fragment(payload, fallback_code=None):
     values, flags = {}, {}
 
     if isinstance(raw_nutrients, dict):
-        for label, entry in raw_nutrients.items():
+        ordered = sorted(raw_nutrients.items(),
+                         key=lambda kv: not any(p in text(kv[0]) for p in _CIQUAL_PREFERRED))
+        omega3 = {}
+        for label, entry in ordered:
             if isinstance(entry, dict):
                 raw_val = entry.get('value', entry.get('amount'))
                 unit = entry.get('unit') or label_unit(label)
             else:
                 raw_val = entry
                 unit = label_unit(label)
-
-            key = label_key(label)
-            if not key:
+            if not unit:
+                continue  # Unité inconnue : jamais de conversion supposée.
+            parsed = _ciqual_value(raw_val)
+            if parsed is None:
                 continue
-
-            # Gestion des libellés/valeurs typiques Ciqual ("traces", "< 0,2", virgules)
-            if isinstance(raw_val, str):
-                s = raw_val.strip().lower().replace(',', '.')
-                if not s or s in ('-', 'nd', 'na'):
-                    continue
-                if 'trace' in s:
-                    raw_val = 0.0
-                    flags[key] = 'trace'
-                elif s.startswith('<'):
-                    cleaned = re.sub(r'[^0-9.]', '', s)
-                    if cleaned:
-                        raw_val = float(cleaned) / 2.0
-                        flags[key] = 'censored_lt'
-                    else:
-                        continue
-                else:
-                    raw_val = s
-
-            effective_unit = unit or 'g'
-            v = convert(raw_val, effective_unit, key)
+            t = text(label)
+            acid = next((a for a in _CIQUAL_OMEGA3 if t.startswith('ag ' + a) and 'n-3' in t), None)
+            if acid:
+                v = convert(parsed[0], unit, 'omega3_mg')
+                if v is not None:
+                    omega3[acid] = v
+                continue
+            key = label_key(label)
+            if not key or key in values:
+                continue
+            v = convert(parsed[0], unit, key)
             if v is not None:
                 values[key] = v
+                if parsed[1]:
+                    flags[key] = parsed[1]
+        # Oméga-3 = ALA + EPA + DHA, seulement si les trois sont mesurés (pas de somme partielle).
+        if 'omega3_mg' not in values and len(omega3) == len(_CIQUAL_OMEGA3):
+            values['omega3_mg'] = round(sum(omega3.values()), 2)
+            flags['omega3_mg'] = 'derived_ala_epa_dha'
 
     if code and name and values:
         return record(

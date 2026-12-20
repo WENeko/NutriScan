@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
+import { NUTRIENTS_STD_LIST, computeAtwaterEnergy } from "@/utils/nutrition-logic";
 import { FOOD_REFERENCE_TABLE, normalizeName, cookedEquivalentOf, isRawByDefault } from "./foodReferenceTable";
 import { stemCatalogToken } from "@/services/local-db/foodCatalogDb";
 import { searchGuardedCatalog } from "./catalogGuard";
@@ -46,6 +46,11 @@ export async function resolveCloudFoodItems(
           const hit = hits.find((candidate) => localNameMatches(query.name, candidate.name));
           if (hit) record = { id: hit.id, name: hit.name, source: "reference", per100: hit.per100 };
         }
+      }
+      // Fiche officielle sans énergie (ex. CIQUAL déjà téléchargé) : énergie dérivée de ses macros mesurées.
+      if (record && !Number.isFinite(record.per100.calories) && ["proteins", "carbs", "fats"].every((key) => Number.isFinite(record!.per100[key]))) {
+        const m = record.per100;
+        record = { ...record, per100: { ...m, calories: computeAtwaterEnergy({ proteins: m.proteins, carbs: m.carbs, fats: m.fats, fiber: m.fiber, polyols: m.polyols }) } };
       }
       if (record && !["calories", "proteins", "carbs", "fats"].every((key) =>
         typeof record!.per100[key] === "number" && Number.isFinite(record!.per100[key]) && record!.per100[key] >= 0)) record = null;

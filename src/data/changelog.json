@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-20-ciqual-energy-micros",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["Les fiches CIQUAL déjà téléchargées sont de nouveau utilisables en hybride cloud : énergie calculée depuis leurs macros quand elle manque.", "Prochaine mise à jour des catalogues : calories officielles CIQUAL, vitamines A, B5, B9, E, K, cuivre, manganèse et oméga-3 (ALA + EPA + DHA) récupérés."] }]
+    },
+    {
       "id": "2026-12-20-cloud-hybrid-local-resolution",
       "sections": [{ "title": "Hybride cloud", "items": ["Détection des plats en ingrédients identifiables, sans double comptage ; résolution nutritionnelle et choix alternatifs uniquement depuis les fiches locales, sans recherche ni complétion distante. Les valeurs inconnues restent absentes."] }]
     },
