@@ -5,8 +5,14 @@ on:
     # Exécution mensuelle automatique le 1er du mois à 03:00 UTC
     - cron: '0 3 1 * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Forcer la publication même sans changement'
+        type: boolean
+        default: false
 
 jobs:
+
   build-catalogs:
     runs-on: ubuntu-latest
     permissions:
@@ -217,6 +223,7 @@ jobs:
           PY
 
       - name: Merge and validate packs
+        id: merge_packs
         run: |
           PREV_ARG=""
           if [ -s /tmp/prev-manifest.json ]; then
@@ -227,6 +234,14 @@ jobs:
             --output /tmp/catalogs-dist \
             --repository ${{ github.repository }} \
             $PREV_ARG
+
+      - name: Report change status
+        run: |
+          if [ "${{ steps.merge_packs.outputs.has_changes }}" = "true" ]; then
+            echo "✅ Catalogues mis à jour : ${{ steps.merge_packs.outputs.changed_sources }}"
+          else
+            echo "ℹ️ Aucune modification détectée. Déploiement ignoré."
+          fi
 
       - name: Publish to GitHub Release (tag nutrition-catalogs)
         uses: softprops/action-gh-release@v2
@@ -239,6 +254,7 @@ jobs:
           prerelease: false
 
       - name: Deploy to catalogs-dist branch
+        if: steps.merge_packs.outputs.has_changes == 'true' || github.event.inputs.force == 'true'
         run: |
           cd /tmp/catalogs-dist
           git init -b catalogs-dist
