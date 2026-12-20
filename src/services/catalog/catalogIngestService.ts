@@ -53,6 +53,8 @@ export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promis
 
 const GITHUB_REPO = "WENeko/NutriScan";
 const CATALOG_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/catalogs-dist`;
+const CATALOG_PACK_MANIFEST_URL = `${CATALOG_BASE_URL}/catalogs.json`;
+const CATALOG_REVISION_MANIFEST_URL = `${CATALOG_BASE_URL}/manifest.json`;
 
 export interface CatalogManifestChunk {
   file: string;
@@ -74,6 +76,17 @@ export interface CatalogManifest {
   schemaVersion: number;
   generatedAt: string;
   sources: Record<string, CatalogManifestSource>;
+}
+
+export interface CatalogRevisionSource {
+  revision: string;
+  checkedAt: string;
+}
+
+export interface CatalogRevisionManifest {
+  schemaVersion: number;
+  generatedAt: string;
+  sources: Record<string, CatalogRevisionSource>;
 }
 
 /**
@@ -104,7 +117,7 @@ export async function syncCatalogSources(
   sourcesToSync?: string[],
   onProgress?: IngestProgressCallback
 ): Promise<number> {
-  const manifestRes = await fetch(`${CATALOG_BASE_URL}/manifest.json`, {
+  const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
   });
 
@@ -158,6 +171,7 @@ export async function syncCatalogSources(
     }
   }
 
+  window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
   return grandTotalInserted;
 }
 
@@ -169,7 +183,7 @@ export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
  * Récupère le manifeste distant décrivant les catalogues et leurs révisions.
  */
 export async function fetchCatalogManifest(): Promise<CatalogManifest> {
-  const manifestRes = await fetch(`${CATALOG_BASE_URL}/manifest.json`, {
+  const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
   });
 
@@ -180,6 +194,37 @@ export async function fetchCatalogManifest(): Promise<CatalogManifest> {
   }
 
   return manifestRes.json();
+}
+
+/**
+ * Récupère le manifeste compact des révisions, sans les métadonnées des packs.
+ */
+export async function fetchCatalogRevisionManifest(): Promise<CatalogRevisionManifest> {
+  const manifestRes = await fetch(CATALOG_REVISION_MANIFEST_URL, {
+    headers: { Accept: "application/json" },
+    cache: "no-cache",
+  });
+
+  if (!manifestRes.ok) {
+    throw new Error(`Impossible de vérifier les révisions des catalogues (statut ${manifestRes.status}).`);
+  }
+
+  const text = await manifestRes.text();
+  if (new TextEncoder().encode(text).byteLength >= 1024) {
+    throw new Error("Le manifeste compact des catalogues dépasse la limite de 1 Ko.");
+  }
+  const manifest: unknown = JSON.parse(text);
+  if (
+    !manifest ||
+    typeof manifest !== "object" ||
+    typeof (manifest as CatalogRevisionManifest).generatedAt !== "string" ||
+    !(manifest as CatalogRevisionManifest).sources ||
+    typeof (manifest as CatalogRevisionManifest).sources !== "object"
+  ) {
+    throw new Error("Le manifeste compact des catalogues est invalide.");
+  }
+
+  return manifest as CatalogRevisionManifest;
 }
 
 /**
