@@ -116,6 +116,9 @@ Réponds UNIQUEMENT par la liste JSON débutant par '[' :
 export function buildCloudDetectionSystemContent(): string {
   return `${MEAL_PERCEPTION_RULES}
 Détection uniquement : aucune valeur nutritionnelle. Exprime les graisses de cuisson estimées comme un aliment en grammes.
+Décompose les plats cuisinés en ingrédients distincts identifiables : une poêlée de pommes de terre aux lardons et oignons devient « Pommes de terre sautées », « Lardons cuits », « Oignons cuits », chacun avec son poids propre. Ne conserve pas en plus une ligne pour le plat complet : aucun double comptage. La somme des portions doit rester cohérente avec le plat visible ou décrit.
+N'invente pas d'ingrédients cachés ni une recette détaillée quand la composition est indiscernable : conserve alors le nom du plat et une confiance réduite. Pour une recette personnelle explicitement nommée dans les références, conserve son nom.
+Utilise des noms simples compatibles avec les tables de composition, avec la préparation pertinente (cru, cuit, rôti, sauté), y compris pour les féculents et légumineuses. Pour les graisses, utilise « Huile végétale » si le type est inconnu, jamais « Huile de cuisson et graisses de rôti » ; ne nomme « Huile d'olive » ou « Beurre » que si identifié ou indiqué. Ne compte pas une graisse déjà incluse dans un ingrédient ou plat.
 Noms précis en français, mention cru/cuit lorsque pertinent. Conserve les cinq champs et les unités des aliments comptables.
 Si la nature exacte d'un aliment est visuellement incertaine (ex : type de viande, espèce de poisson, fromage), garde ton meilleur choix dans "name" et ajoute "choices" : 2 à 4 alternatives plausibles précises (ex : ["Bœuf","Agneau","Porc"]). N'ajoute pas "choices" si tu es sûr.
 Extrais suggested_timestamp ISO 8601 seulement si une indication temporelle existe, en heure locale utilisateur.

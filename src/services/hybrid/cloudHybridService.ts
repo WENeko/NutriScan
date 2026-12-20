@@ -5,10 +5,9 @@
  *
  *   1. Détection cloud  — noms, grammes et unités (le contrat d'analyse
  *      habituel est consommé, ses nutriments sont ignorés).
- *   2. Résolution       — sélection sémantique de fiches existantes : bibliothèque
- *      perso → référence embarquée → Open Food Facts → USDA. Titres inchangés.
- *   3. Complétion micros— fiches USDA → CNF sélectionnées sémantiquement, seules
- *      cases vides, listes standard ET personnalisées dynamiques. Aucun chiffre IA.
+ *   2. Résolution       — bibliothèque perso → références → catalogues SQLite.
+ *      Titres et portions inchangés ; aucun appel distant après la détection.
+ *   3. Micros           — valeurs des fiches locales seulement ; inconnus absents.
  *
  * La sortie respecte le contrat de `analyzeMealWithGemini` / `analyzeMealHybrid`
  * (meal_name, confidence_score, items[], total_summary) pour être consommée
@@ -17,7 +16,6 @@
 import { appLogger } from "@/services/appLogger";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
-import { completeMissingMicros } from "./microCompletion";
 import { resolveCloudFoodItems } from "./cloudSemanticResolver";
 import { resolveFoodItem, type FoodQuery, type ResolutionSource, type ResolvedFoodItem } from "./nutritionResolver";
 import { findLocalChoiceRecord, suggestLocalChoices } from "./catalogGuard";
@@ -118,20 +116,11 @@ export async function resolveCloudChoice(
     customFoods: opts.custom_foods,
     customNutrients,
     fromImage: opts.fromImage ?? true,
-    allowNetwork: true,
+    allowNetwork: false,
     allowMicroLlm: false,
   });
 
-  // Si résolu localement avec tous les micros de référence, pas besoin d'appel réseau pour la complétion
-  const first = resolved[0];
-  if (first && (first.source === "library" || first.source === "reference")) {
-    return { ...first, food_name: first.name };
-  }
-
-  const [item] = (await completeMissingMicros(resolved, customNutrients, {
-    allowAi: false,
-    semanticOnly: true,
-  })) as ResolvedFoodItem[];
+  const [item] = resolved;
   return item ? { ...item, food_name: item.name } : null;
 }
 
@@ -176,7 +165,7 @@ export async function analyzeMealCloudHybrid(
     customFoods: input.custom_foods,
     customNutrients,
     fromImage: mode === "photo",
-    allowNetwork: true,
+    allowNetwork: false,
     allowMicroLlm: false,
   });
   // ── Étape 3 : boucle de complétion des micros restés vides ────────────────
@@ -188,7 +177,8 @@ export async function analyzeMealCloudHybrid(
     appLogger.warn("CloudHybrid", "Repas partiellement résolu : totaux incomplets", { foods: unresolvedNames });
   }
   emit("completion", resolved.length);
-  const items = (await completeMissingMicros(resolved, customNutrients, { allowAi: false, semanticOnly: true })) as ResolvedFoodItem[];
+  // Les micros absents restent inconnus : aucune complétion distante bloquante.
+  const items = resolved;
   const resolutionMs = Date.now() - resolutionStart;
 
   if (items.length === 0 || items.every((item) => item.source === "unresolved")) {

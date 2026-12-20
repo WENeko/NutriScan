@@ -1,5 +1,11 @@
 # Roadmap
 
+## Hybride cloud — 20 décembre
+- [x] Décomposer les ingrédients identifiables uniquement dans le prompt hybride, sans inventer ni compter deux fois
+- [x] Résoudre repas et choix depuis les fiches locales, sans sélection ni complétion distante
+- [x] Vérifier les tests et la compilation
+- [ ] Valider décomposition et délais réels sur Android — nouvel APK et téléphone nécessaires
+
 ## Rappels de compléments et médicaments
 - [ ] Ajouter les prises multi-horaires avec dosage individuel, jours ciblés et sauvegarde locale
 - [ ] Planifier les notifications Android, pause/suppression et raccourci bibliothèque

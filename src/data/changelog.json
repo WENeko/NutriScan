@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-20-cloud-hybrid-local-resolution",
+      "sections": [{ "title": "Hybride cloud", "items": ["Détection des plats en ingrédients identifiables, sans double comptage ; résolution nutritionnelle et choix alternatifs uniquement depuis les fiches locales, sans recherche ni complétion distante. Les valeurs inconnues restent absentes."] }]
+    },
+    {
       "id": "2026-12-19-catalog-manual-search",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["Recherche manuelle instantanée et hors-ligne dans les bases officielles téléchargées, depuis Mes Produits et l’ajout d’un aliment à un repas ; tolérante aux accents et aux mots partiels.", "Mode hybride cloud : choix alternatifs proposés depuis les bases locales et appliqués sans réseau ; sur photo, féculents et légumineuses ne sont plus résolus sur une fiche crue."] }]
     },

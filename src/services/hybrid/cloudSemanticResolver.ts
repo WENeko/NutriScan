@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
-import { FOOD_REFERENCE_TABLE } from "./foodReferenceTable";
+import { FOOD_REFERENCE_TABLE, normalizeName, cookedEquivalentOf, isRawByDefault } from "./foodReferenceTable";
+import { stemCatalogToken } from "@/services/local-db/foodCatalogDb";
 import { searchGuardedCatalog } from "./catalogGuard";
 import { CLOUD_FOOD_REFERENCES } from "./cloudFoodReferences";
 import {
@@ -23,6 +24,34 @@ export async function resolveCloudFoodItems(
   opts: ResolveOptions = {},
 ): Promise<ResolvedFoodItem[]> {
   const nutrients = [...NUTRIENTS_STD_LIST, ...(opts.customNutrients ?? [])];
+
+  // Chemin exclusivement local du mode hybride : aucun appel de sélection IA.
+  if (opts.allowNetwork === false) {
+    return Promise.all(queries.map(async (query) => {
+      const normalized = normalizeName(query.name);
+      const library = (opts.customFoods ?? []).find((food) => normalizeName(String(food.name ?? "")) === normalized);
+      let record: ResolveOptions["cloudRecord"] = null;
+      if (library) {
+        record = { id: `library:${(opts.customFoods ?? []).indexOf(library)}`, name: library.name, source: "library", per100: per100FromLibraryRow(library, opts.customNutrients ?? []) };
+      } else {
+        let reference = [...FOOD_REFERENCE_TABLE, ...CLOUD_FOOD_REFERENCES].find((food) =>
+          [food.name, ...food.aliases].some((alias) => normalizeName(alias) === normalized));
+        if (reference && opts.fromImage && isRawByDefault(reference.id)) {
+          reference = cookedEquivalentOf(reference.id) ?? undefined;
+        }
+        if (reference) {
+          record = { id: reference.id, name: reference.name, source: "reference", per100: { ...reference.per100 } };
+        } else {
+          const hits = await searchGuardedCatalog(query.name, 12, !!opts.fromImage).catch(() => []);
+          const hit = hits.find((candidate) => localNameMatches(query.name, candidate.name));
+          if (hit) record = { id: hit.id, name: hit.name, source: "reference", per100: hit.per100 };
+        }
+      }
+      if (record && !["calories", "proteins", "carbs", "fats"].every((key) =>
+        typeof record!.per100[key] === "number" && Number.isFinite(record!.per100[key]) && record!.per100[key] >= 0)) record = null;
+      return resolveFoodItem(query, { ...opts, allowNetwork: false, allowMicroLlm: false, cloudRecord: record });
+    }));
+  }
 
   // Candidats pertinents issus des bases officielles téléchargées en SQLite local
   const catalogHits = await Promise.all(
@@ -108,3 +137,22 @@ export async function resolveCloudFoodItems(
     }),
   );
   }
+
+/** Validation prudente, distincte du classement tolérant de la recherche manuelle. */
+export function localNameMatches(query: string, candidate: string): boolean {
+  const q = normalizeName(query);
+  const c = normalizeName(candidate);
+  if (q === c) return true;
+  const raw = /\b(cru|crue|crus|crues|sec|secs|seche|seches|raw|dry|uncooked)\b/;
+  const cooked = /\b(cuit|cuite|cuits|cuites|cooked|bouilli|bouillie|saute|sautee|roti|rotie)\b/;
+  if ((raw.test(q) && cooked.test(c)) || (cooked.test(q) && raw.test(c))) return false;
+  const ignored = new Set(["de", "des", "du", "le", "la", "les", "a", "au", "aux", "et", "en", "d", "l"]);
+  const words = (name: string) => name.split(" ").filter((word) => word && !ignored.has(word))
+    .map(stemCatalogToken).map((word) => word.replace(/^(saute|roti|cuit|bouilli|grille|sech)e?$/, "$1"));
+  const expected = words(q);
+  const available = new Set(words(c));
+  // « pomme » ne désigne pas une pomme de terre ; ne pas ajouter un mélange.
+  if (expected.includes("pomme") && available.has("terre") !== expected.includes("terre")) return false;
+  if (/\b(et|avec|aux)\b/.test(c) && !/\b(et|avec|aux)\b/.test(q)) return false;
+  return expected.length > 0 && expected.every((word) => available.has(word));
+}

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { analyzeMealCloudHybrid, cloudItemToQuery } from "./cloudHybridService";
+import { analyzeMealCloudHybrid, cloudItemToQuery, resolveCloudChoice } from "./cloudHybridService";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async (name: string, _options: any) => name === "resolve-cloud-foods"
   ? { data: { results: [{ index: 0, id: "library:0", name: "Poulet rôti", source: "library", per100: { calories: 165, proteins: 31, carbs: 0, fats: 3.6, iron_mg: 1, creatine_mg: 400 } }] }, error: null }
   : { data: { items: [] }, error: null }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
-import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
+vi.mock("./catalogGuard", () => ({ searchGuardedCatalog: vi.fn(async () => []), suggestLocalChoices: vi.fn(async () => []), findLocalChoiceRecord: vi.fn(async () => null) }));
+import { buildCloudDetectionSystemContent, buildSystemContent } from "../../../supabase/functions/_shared/mealAnalysisPrompt";
 
 /**
  * Règles métier du mode hybride cloud :
@@ -96,17 +97,8 @@ describe("analyzeMealCloudHybrid", () => {
     // Totaux recalculés depuis les items résolus.
     expect(res.total_summary.calories).toBe(330);
     expect(res.pipeline.detector).toBe("Test Cloud");
-    const call = invoke.mock.calls.find(([name]) => name === "complete-micros");
-    expect(call).toBeDefined();
-    const body = call?.[1]?.body;
-    expect(body.nutrients).toEqual([
-      ...NUTRIENTS_STD_LIST.map((n) => ({ key: n.key, label: n.label, unit: n.unit })),
-      { key: "creatine_mg", label: "Créatine", unit: "mg", custom: true },
-    ]);
-    expect(body.items[0].missing).not.toContain("iron_mg");
-    expect(body.items[0].missing).not.toContain("creatine_mg");
-    expect(body.allow_ai).toBe(false);
-    expect(body.semantic_only).toBe(true);
+    expect(item.vitamin_d_ug).toBeUndefined();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("échoue si le cloud ne détecte rien", async () => {
@@ -117,7 +109,7 @@ describe("analyzeMealCloudHybrid", () => {
 
   it("conserve un repas partiellement résolu, ses portions et uniquement les totaux connus", async () => {
     const detection = cloudDetection();
-    const res = await analyzeMealCloudHybrid({ text: "poulet et Schupfnudlen" }, async () => ({
+    const res = await analyzeMealCloudHybrid({ text: "poulet et Schupfnudlen", custom_foods: LIBRARY }, async () => ({
       ...detection,
       items: [...detection.items, { name: "Schupfnudlen cuits", estimated_weight_g: 180, unit_count: 6, unit_weight_g: 30, unit_label: "pièce", calories: 9999, iron_mg: 999 }],
     }), "Test Cloud");
@@ -129,7 +121,21 @@ describe("analyzeMealCloudHybrid", () => {
   });
 
   it("rejette un repas dont aucun aliment n'est résolu", async () => {
-    invoke.mockResolvedValueOnce({ data: { results: [{ index: 0, source: "unresolved", per100: null }] }, error: null } as any);
-    await expect(analyzeMealCloudHybrid({ text: "inconnu" }, async () => cloudDetection(), "Test Cloud")).rejects.toThrow("Données nutritionnelles introuvables");
+    await expect(analyzeMealCloudHybrid({ text: "inconnu" }, async () => ({ items: [{ name: "alimentxyz", estimated_weight_g: 100 }] }), "Test Cloud")).rejects.toThrow("Données nutritionnelles introuvables");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("applique un choix personnel sans résolution ni complétion distante", async () => {
+    const item = await resolveCloudChoice("Poulet rôti", 200, { custom_foods: LIBRARY });
+    expect(item.calories).toBe(330);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("réserve la décomposition prudente au prompt hybride", () => {
+    const hybrid = buildCloudDetectionSystemContent();
+    expect(hybrid).toContain("aucun double comptage");
+    expect(hybrid).toContain("N'invente pas d'ingrédients cachés");
+    expect(hybrid).toContain("Huile végétale");
+    expect(buildSystemContent()).not.toContain("aucun double comptage");
   });
 });

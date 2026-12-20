@@ -1,13 +1,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveCloudFoodItems } from "./cloudSemanticResolver";
+import { resolveCloudFoodItems, localNameMatches } from "./cloudSemanticResolver";
 import { resolveFoodItem } from "./nutritionResolver";
 import { validatedSelections } from "../../../supabase/functions/_shared/foodSelection";
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+const { invoke, catalog } = vi.hoisted(() => ({ invoke: vi.fn(), catalog: vi.fn(async () => []) }));
+vi.mock("./catalogGuard", () => ({ searchGuardedCatalog: catalog }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 afterEach(() => vi.clearAllMocks());
 
 describe("cloud-only semantic nutrition", () => {
+  it("résout une fiche locale sans réseau en préservant les portions et micros inconnus", async () => {
+    catalog.mockResolvedValueOnce([{ id: "ciqual:1", name: "Oignon cuit", per100: { calories: 40, proteins: 1, carbs: 8, fats: 0 } }] as any);
+    const [item] = await resolveCloudFoodItems([{ name: "Oignons cuits", weightG: 50, unitCount: 1, unitWeightG: 50, unitLabel: "oignon" }], { allowNetwork: false });
+    expect(item).toMatchObject({ name: "Oignons cuits", estimated_weight_g: 50, unit_count: 1, calories: 20, source: "reference" });
+    expect(item.iron_mg).toBeUndefined();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("ne remplace pas un plat composé par un seul ingrédient local", async () => {
+    catalog.mockResolvedValueOnce([{ id: "ciqual:2", name: "Pomme de terre cuite", per100: { calories: 80, proteins: 2, carbs: 18, fats: 0 } }] as any);
+    const [item] = await resolveCloudFoodItems([{ name: "Poêlée de pommes de terre aux lardons", weightG: 280 }], { allowNetwork: false });
+    expect(item.source).toBe("unresolved");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("conserve la cuisson et rejette les correspondances partielles", () => {
+    expect(localNameMatches("Lentilles cuites", "Lentilles sèches")).toBe(false);
+    expect(localNameMatches("Poulet rôti", "Poulet cru")).toBe(false);
+    expect(localNameMatches("Huile végétale", "Huile de coco")).toBe(false);
+    expect(localNameMatches("Pomme", "Pomme de terre")).toBe(false);
+    expect(localNameMatches("Pommes de terre", "Pomme")).toBe(false);
+    expect(localNameMatches("Riz cuit", "Riz cuit avec légumes")).toBe(false);
+    expect(localNameMatches("Pommes de terre sautées", "Pomme de terre sautée")).toBe(true);
+  });
   it("keeps every detected portion field and name, using only selected record values", async () => {
     invoke.mockResolvedValue({ data: { results: [{ index: 0, id: "usda:123", name: "Fish, cooked", source: "usda", per100: { calories: 125, proteins: 24, carbs: 0, fats: 3 } }] }, error: null });
     const [out] = await resolveCloudFoodItems([{ name: "Filet de poisson cuit", weightG: 130.5, unitCount: 1, unitWeightG: 130.5, unitLabel: "filet" }]);
