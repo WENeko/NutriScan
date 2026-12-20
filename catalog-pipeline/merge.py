@@ -74,6 +74,16 @@ if __name__ == '__main__':
     old = json.loads(Path(a.previous).read_text()) if a.previous and Path(a.previous).exists() else None
     result = merge(a.input, a.output, a.repository, old)
     print(json.dumps({'changed': result['changedSources'], 'errors': result['errors']}))
+
+    # Transmission du statut de changement à GitHub Actions
+    github_output = os.environ.get('GITHUB_OUTPUT')
+    if github_output:
+        has_changes = 'true' if result['changedSources'] else 'false'
+        with open(github_output, 'a', encoding='utf-8') as f:
+            f.write(f'has_changes={has_changes}\n')
+            f.write(f'changed_sources={",".join(result["changedSources"])}\n')
+            f.write(f'changed_count={len(result["changedSources"])}\n')
+
     if not result['sources']:
         raise SystemExit('No valid catalogue to publish')
-        
+
