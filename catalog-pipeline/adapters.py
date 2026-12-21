@@ -299,6 +299,8 @@ def off_food(product):
     flags = {}
     if 'calories' not in values:
         kj = number(n.get('energy-kj_100g'))
+        if kj is None:
+            kj = number(n.get('energy_100g'))
         if kj is not None:
             values['calories'] = kj / 4.184
             flags['calories'] = 'derived_from_kj'
@@ -319,22 +321,41 @@ def off_food(product):
 
 
 def off(path, countries):
-    with gzip.open(path, 'rt', encoding='utf-8') as f:
-        for line in f:
-            if not line.strip():
-                continue
-            try:
-                product = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+    # The official French-language export is TSV, not a France-only dataset.
+    # Keep the country filter and read incrementally (no whole-file load).
+    csv.field_size_limit(16 * 1024 * 1024)
+    with gzip.open(path, 'rt', encoding='utf-8-sig', newline='') as f:
+        first = f.read(1)
+        f.seek(0)
+        is_json = first in ('{', '[')
+        if is_json:
+            def json_rows():
+                for line in f:
+                    if line.strip():
+                        try:
+                            yield json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+            products = json_rows()
+        else:
+            products = csv.DictReader(f, delimiter='\t')
+            required = {'code', 'product_name', 'countries_tags', 'proteins_100g', 'fat_100g', 'carbohydrates_100g'}
+            if not required.issubset(products.fieldnames or []):
+                raise ValueError('OFF: unsupported TSV columns')
+        for product in products:
             if not isinstance(product, dict):
                 continue
-            if countries and not set(product.get('countries_tags') or []).intersection(countries):
+            tags = product.get('countries_tags') or []
+            if isinstance(tags, str):
+                tags = [tag.strip() for tag in tags.split(',') if tag.strip()]
+            if countries and not set(tags).intersection(countries):
                 continue
             code = str(product.get('code') or '').strip()
             name = str(product.get('product_name_fr') or product.get('product_name') or '').strip()
             if code and name:
                 product = {**product, 'code': code, 'product_name': name}
+                if not is_json:
+                    product['nutriments'] = {k: v for k, v in product.items() if k and k.endswith('_100g')}
                 yield off_food(product)
 
 # Colonnes Ciqual en double : la variante citée ici l'emporte sur les autres.

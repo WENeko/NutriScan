@@ -1,5 +1,11 @@
 # Roadmap
 
+## OFF — export CSV officiel
+- [x] Remplacer le dump JSON mondial par le CSV compressé, conserver le filtrage France et la lecture progressive
+- [x] Préserver les calories, micronutriments et mises à jour indépendantes des autres sources
+- [ ] Vérifier les tests du parseur, du pack et de la publication
+- [ ] Exécuter la publication complète — lancement GitHub Actions nécessaire
+
 ## Hybride cloud — 20 décembre
 - [x] Décomposer les ingrédients identifiables uniquement dans le prompt hybride, sans inventer ni compter deux fois
 - [x] Résoudre repas et choix depuis les fiches locales, sans sélection ni complétion distante

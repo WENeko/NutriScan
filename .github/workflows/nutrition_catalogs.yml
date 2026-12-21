@@ -34,6 +34,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r catalog-pipeline/requirements.txt
 
+      - name: Test Open Food Facts ingestion
+        run: python3 -m unittest discover -s catalog-pipeline -p 'test_*.py'
+
       - name: Prepare raw output directories
         run: |
           mkdir -p /tmp/catalogs-raw/{ciqual,fsvo,tfda,usda,dsld,off} /tmp/catalogs-dist
@@ -160,6 +163,9 @@ jobs:
       - name: Build Open Food Facts pack
         id: build_off
         continue-on-error: true
+        timeout-minutes: 45
+        env:
+          CATALOG_MAX_DOWNLOAD_BYTES: '3221225472'
         run: |
           python3 catalog-pipeline/catalogs.py --source off --previous /tmp/prev-manifest.json --off-countries en:france --output /tmp/catalogs-raw/off
 
@@ -251,6 +257,7 @@ jobs:
           fi
 
       - name: Publish to GitHub Release (tag nutrition-catalogs)
+        if: steps.merge_packs.outputs.has_changes == 'true' || github.event.inputs.force == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nutrition-catalogs

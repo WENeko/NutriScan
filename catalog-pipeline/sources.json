@@ -40,6 +40,6 @@
     "page": "https://world.openfoodfacts.org/data",
     "license": "ODbL-1.0",
     "attribution": "Open Food Facts contributors. https://world.openfoodfacts.org/ — ODbL 1.0",
-    "url": "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"
+    "url": "https://static.openfoodfacts.org/data/fr.openfoodfacts.org.products.csv.gz"
   }
 }

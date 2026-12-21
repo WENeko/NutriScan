@@ -117,4 +117,10 @@ OFF = {'energy-kcal': 'calories', 'proteins': 'proteins', 'carbohydrates': 'carb
        'omega-3-fat': 'omega3_mg', 'sodium': 'sodium_mg', 'potassium': 'potassium_mg',
        'magnesium': 'magnesium_mg', 'calcium': 'calcium_mg', 'iron': 'iron_mg', 'zinc': 'zinc_mg',
        'vitamin-c': 'vitamin_c_mg', 'vitamin-d': 'vitamin_d_mcg', 'vitamin-e': 'vitamin_e_mg',
-       'vitamin-b9': 'vitamin_b9_mcg', 'vitamin-b12': 'vitamin_b12_mcg'}
+       'vitamin-b9': 'vitamin_b9_mcg', 'vitamin-b12': 'vitamin_b12_mcg',
+       'vitamin-a': 'vitamin_a_mcg', 'vitamin-k': 'vitamin_k_mcg',
+       'vitamin-b1': 'vitamin_b1_mg', 'vitamin-b2': 'vitamin_b2_mg',
+       'vitamin-pp': 'vitamin_b3_mg', 'pantothenic-acid': 'vitamin_b5_mg',
+       'vitamin-b6': 'vitamin_b6_mg', 'phosphorus': 'phosphorus_mg',
+       'copper': 'copper_mg', 'manganese': 'manganese_mg',
+       'selenium': 'selenium_mcg', 'iodine': 'iodine_mcg'}

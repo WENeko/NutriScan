@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-21-off-tsv-catalog",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["Open Food Facts utilise désormais l’export CSV compressé officiel, filtré sur les produits vendus en France, au lieu du dump JSON mondial ; lecture progressive, calories officielles et micronutriments disponibles conservés."] }]
+    },
+    {
       "id": "2026-12-21-catalog-update-names",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["L’alerte de l’accueil nomme les bases à actualiser ; elles sont mises en évidence dans Santé & Activité connectée, avec une pastille sur la tuile du profil.", "La vérification mensuelle ne retélécharge plus les sources officielles inchangées."] }]
     },

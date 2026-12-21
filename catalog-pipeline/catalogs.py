@@ -208,6 +208,9 @@ def upstream_unchanged(previous_entry, urls):
 def download(url, destination, max_bytes=DEFAULT_MAX_DOWNLOAD_BYTES):
     log(f'downloading {url}')
     with open_url(url) as response, open(destination, 'wb') as out:
+        length = response.headers.get('Content-Length')
+        if max_bytes is not None and length and length.isdigit() and int(length) > max_bytes:
+            raise ValueError('Download exceeds configured size limit')
         total = 0
         while chunk := response.read(1024 * 1024):
             total += len(chunk)
