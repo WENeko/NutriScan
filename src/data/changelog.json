@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-21-catalog-update-names",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["L’alerte de l’accueil nomme les bases à actualiser ; elles sont mises en évidence dans Santé & Activité connectée, avec une pastille sur la tuile du profil.", "La vérification mensuelle ne retélécharge plus les sources officielles inchangées."] }]
+    },
+    {
       "id": "2026-12-20-ciqual-energy-micros",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["Les fiches CIQUAL déjà téléchargées sont de nouveau utilisables en hybride cloud : énergie calculée depuis leurs macros quand elle manque.", "Prochaine mise à jour des catalogues : calories officielles CIQUAL, vitamines A, B5, B9, E, K, cuivre, manganèse et oméga-3 (ALA + EPA + DHA) récupérés."] }]
     },

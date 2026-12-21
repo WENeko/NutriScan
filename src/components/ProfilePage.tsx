@@ -11,6 +11,7 @@ import { toast } from "@/hooks/use-toast";
 import { Save, ArrowLeft, Calculator, Dumbbell, Bell, Palette, Info, HelpCircle, Sparkles, Sliders, FlaskConical, Plus, Loader2, User, Activity, Heart, Target, Settings, ChevronRight, RefreshCw, Droplets, Scale, Search, X } from "lucide-react";
 import SportPresetPicker from "./SportPresetPicker";
 import { useHasUpdate } from "@/services/appUpdate";
+import { useCatalogUpdateCheck } from "@/hooks/useCatalogUpdateCheck";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { differenceInYears, format } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -194,6 +195,7 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
     setSearchTarget("");
   }, [subPage, searchTarget]);
   const hasUpdate = useHasUpdate();
+  const outdatedCatalogs = useCatalogUpdateCheck();
 
   // Health Connect sync state
   const [isSyncing, setIsSyncing] = useState(false);
@@ -635,6 +637,9 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
                   >
                     <div className="w-10 h-10 rounded-xl nutri-gradient flex items-center justify-center flex-shrink-0 relative">
                       <Icon className="w-5 h-5 text-primary-foreground" />
+                      {item.id === "health" && outdatedCatalogs.length > 0 && (
+                        <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-500 border-2 border-background" aria-label="Mise à jour de bases nutritionnelles disponible" />
+                      )}
                       {item.id === "settings" && hasUpdate && (
                         <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500 border-2 border-background shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse" />
                       )}

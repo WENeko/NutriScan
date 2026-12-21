@@ -6,6 +6,22 @@ import {
 
 export const CATALOG_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+export const CATALOG_DISPLAY_NAMES: Record<string, string> = {
+  ciqual: "CIQUAL (France)",
+  fsvo: "FSVO / OSAV (Suisse)",
+  usda: "USDA (États-Unis)",
+  tfda: "TFDA (Taïwan)",
+  off: "Open Food Facts",
+  dsld: "NIH DSLD (compléments)",
+};
+
+export function formatOutdatedCatalogs(sources: string[]): string {
+  const names = sources.map((source) => CATALOG_DISPLAY_NAMES[source] ?? source).join(", ");
+  return sources.length === 1
+    ? `Mise à jour disponible : ${names}`
+    : `${sources.length} bases à actualiser : ${names}`;
+}
+
 const LAST_CHECK_KEY = "nutriscan_catalog_update_checked_at";
 const CACHED_MANIFEST_KEY = "nutriscan_catalog_update_manifest";
 

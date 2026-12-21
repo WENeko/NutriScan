@@ -51,6 +51,7 @@ import { resolveWidgetTheme, COLORS_CHANGED_EVENT } from "@/lib/themeColors";
 import { useBackHandler } from "@/lib/backNavigation";
 import { useHasUpdate } from "@/services/appUpdate";
 import { useCatalogUpdateCheck } from "@/hooks/useCatalogUpdateCheck";
+import { formatOutdatedCatalogs } from "@/services/catalog/catalogUpdateCheck";
 
 
 
@@ -784,9 +785,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
                 <div className="flex-1">
                   <div className="font-semibold text-sm">Mise à jour des catalogues disponible</div>
                   <div className="text-xs text-muted-foreground">
-                    {outdatedCatalogs.length === 1
-                      ? "Une base nutritionnelle installée a une nouvelle révision."
-                      : `${outdatedCatalogs.length} bases nutritionnelles installées ont une nouvelle révision.`}
+                    {formatOutdatedCatalogs(outdatedCatalogs)}
                   </div>
                 </div>
                 <span className="text-xs font-semibold text-amber-500">Consulter</span>

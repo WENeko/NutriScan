@@ -93,16 +93,21 @@ export const CatalogSyncCard: React.FC = () => {
             storedRev !== remoteMeta.revision;
 
           return (
-            <div key={source.key} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
+            <div key={source.key} className={hasUpdate ? "my-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-1.5" : "py-2.5 first:pt-0 last:pb-0 space-y-1.5"}>
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-xs font-semibold text-foreground truncate">
                       {source.name}
                     </span>
                     <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
                       {source.region}
                     </Badge>
+                    {hasUpdate && (
+                      <Badge className="text-[10px] px-1.5 py-0 h-4 border-transparent bg-amber-500 text-white hover:bg-amber-500">
+                        Mise à jour disponible
+                      </Badge>
+                    )}
                     {source.isSupplement && (
                       <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
                         Optionnel
@@ -127,14 +132,6 @@ export const CatalogSyncCard: React.FC = () => {
                       </>
                     )}
 
-                    {hasUpdate && (
-                      <>
-                        <span>•</span>
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">
-                          Mise à jour dispo
-                        </span>
-                      </>
-                    )}
                   </div>
                 </div>
 
@@ -143,7 +140,7 @@ export const CatalogSyncCard: React.FC = () => {
                   size="sm"
                   onClick={() => void syncSingleSource(source.key)}
                   disabled={!!syncingSource}
-                  className="h-7 text-xs px-2.5 gap-1.5 shrink-0"
+                  className={`h-7 text-xs px-2.5 gap-1.5 shrink-0 ${hasUpdate ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600 hover:text-white" : ""}`}
                 >
                   {isSyncingThis ? (
                     <>
@@ -157,7 +154,7 @@ export const CatalogSyncCard: React.FC = () => {
                     </>
                   ) : hasUpdate ? (
                     <>
-                      <RefreshCw className="h-3 w-3 text-amber-500" />
+                      <RefreshCw className="h-3 w-3" />
                       <span>Mettre à jour</span>
                     </>
                   ) : (

@@ -36,6 +36,8 @@ def merge(input_dir, output_dir, repository, previous=None):
     base = f'https://raw.githubusercontent.com/{repository}/catalogs-dist/'
     for source in ('ciqual', 'fsvo', 'usda', 'tfda', 'dsld', 'off'):
         matches = sorted(root.rglob(source + '-manifest.json'))
+        if not matches and source in sources and list(root.rglob(source + '-unchanged')):
+            continue  # Upstream identical: published entry and chunks stay as they are.
         if not matches:
             failures.append(source + ': import failed or absent; previous version retained if available')
             continue

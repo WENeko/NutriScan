@@ -164,6 +164,47 @@ def discover(source):
         raise
 
 
+def pipeline_revision():
+    """Parsing rules version: a rule change must rebuild even when upstream is unchanged."""
+    return digest(b''.join((ROOT / name).read_bytes() for name in ('nutrients.py', 'adapters.py')))
+
+
+def head(url):
+    req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        length = response.headers.get('Content-Length')
+        return {
+            'etag': response.headers.get('ETag'),
+            'lastModified': response.headers.get('Last-Modified'),
+            'bytes': int(length) if length and length.isdigit() else None,
+        }
+
+
+def same_upstream(previous, current):
+    if previous.get('etag') and current.get('etag'):
+        return previous['etag'] == current['etag']
+    return bool(
+        previous.get('lastModified')
+        and previous['lastModified'] == current.get('lastModified')
+        and previous.get('bytes')
+        and previous['bytes'] == current.get('bytes')
+    )
+
+
+def upstream_unchanged(previous_entry, urls):
+    """True only when every previously used file is provably identical upstream."""
+    if not previous_entry or previous_entry.get('pipeline') != pipeline_revision():
+        return False
+    known = {u.get('url'): u for u in previous_entry.get('upstream') or []}
+    if not known or set(known) != set(urls):
+        return False
+    try:
+        return all(same_upstream(known[url], head(url)) for url in urls)
+    except Exception as exc:
+        log(f'HEAD check failed ({exc}); rebuilding')
+        return False
+
+
 def download(url, destination, max_bytes=DEFAULT_MAX_DOWNLOAD_BYTES):
     log(f'downloading {url}')
     with open_url(url) as response, open(destination, 'wb') as out:
@@ -278,6 +319,7 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
         'chunks': chunks,
         'scope': {'countries': list(countries)} if source == 'off' else {'dataset': 'full supplied files'},
         'upstream': upstream or [],
+        'pipeline': pipeline_revision(),
     }
     if degraded_source:
         manifest['degradedSource'] = degraded_source
@@ -291,6 +333,7 @@ def main():
     p.add_argument('--output', required=True)
     p.add_argument('--input', action='append', help='Already-downloaded official file or fragment archive (repeatable)')
     p.add_argument('--off-countries', default='en:france', help='Comma-separated OFF tags; * = all countries')
+    p.add_argument('--previous', help='Previously published catalogs.json, to skip unchanged upstream files')
     args = p.parse_args()
     countries = () if args.off_countries == '*' else tuple(args.off_countries.split(','))
     degraded_source = None
@@ -303,6 +346,19 @@ def main():
                 degraded_source = 'ciqual-web-fragments'
         else:
             discovered = discover(args.source)
+            previous_entry = None
+            if args.previous and Path(args.previous).is_file() and os.environ.get('CATALOG_FORCE') != 'true':
+                try:
+                    previous_entry = json.loads(Path(args.previous).read_text()).get('sources', {}).get(args.source)
+                except Exception as exc:
+                    log(f'{args.source}: unreadable previous manifest ({exc})')
+            checked = discovered if args.source == 'usda' else discovered[:1]
+            if upstream_unchanged(previous_entry, checked):
+                Path(args.output).mkdir(parents=True, exist_ok=True)
+                (Path(args.output) / (args.source + '-unchanged')).write_text(previous_entry['revision'])
+                log(f'{args.source}: upstream unchanged; download skipped')
+                print(json.dumps({'source': args.source, 'unchanged': True, 'revision': previous_entry['revision']}))
+                return
             if args.source == 'usda':
                 for index, url in enumerate(discovered):
                     path = Path(tmp) / f'input-{index}.bin'

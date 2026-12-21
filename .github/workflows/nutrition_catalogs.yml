@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      CATALOG_FORCE: ${{ github.event.inputs.force }}
 
     steps:
       - name: Checkout code
@@ -62,7 +64,7 @@ jobs:
           CIQUAL_URL: ${{ vars.CIQUAL_URL }}
         run: |
           if python3 catalog-pipeline/catalogs.py \
-            --source ciqual \
+            --source ciqual --previous /tmp/prev-manifest.json \
             --output /tmp/catalogs-raw/ciqual; then
             echo "CIQUAL built from primary source"
           else
@@ -91,7 +93,7 @@ jobs:
         id: build_fsvo
         continue-on-error: true
         run: |
-          python3 catalog-pipeline/catalogs.py --source fsvo --output /tmp/catalogs-raw/fsvo
+          python3 catalog-pipeline/catalogs.py --source fsvo --previous /tmp/prev-manifest.json --output /tmp/catalogs-raw/fsvo
 
       - name: Fallback FSVO pack from previous release
         if: steps.build_fsvo.outcome != 'success'
@@ -108,7 +110,7 @@ jobs:
         id: build_tfda
         continue-on-error: true
         run: |
-          python3 catalog-pipeline/catalogs.py --source tfda --output /tmp/catalogs-raw/tfda
+          python3 catalog-pipeline/catalogs.py --source tfda --previous /tmp/prev-manifest.json --output /tmp/catalogs-raw/tfda
 
       - name: Fallback TFDA pack from previous release
         if: steps.build_tfda.outcome != 'success'
@@ -125,7 +127,7 @@ jobs:
         id: build_usda
         continue-on-error: true
         run: |
-          python3 catalog-pipeline/catalogs.py --source usda --output /tmp/catalogs-raw/usda
+          python3 catalog-pipeline/catalogs.py --source usda --previous /tmp/prev-manifest.json --output /tmp/catalogs-raw/usda
 
       - name: Fallback USDA pack from previous release
         if: steps.build_usda.outcome != 'success'
@@ -142,7 +144,7 @@ jobs:
         id: build_dsld
         continue-on-error: true
         run: |
-          python3 catalog-pipeline/catalogs.py --source dsld --output /tmp/catalogs-raw/dsld
+          python3 catalog-pipeline/catalogs.py --source dsld --previous /tmp/prev-manifest.json --output /tmp/catalogs-raw/dsld
 
       - name: Fallback NIH DSLD pack from previous release
         if: steps.build_dsld.outcome != 'success'
@@ -159,7 +161,7 @@ jobs:
         id: build_off
         continue-on-error: true
         run: |
-          python3 catalog-pipeline/catalogs.py --source off --off-countries en:france --output /tmp/catalogs-raw/off
+          python3 catalog-pipeline/catalogs.py --source off --previous /tmp/prev-manifest.json --off-countries en:france --output /tmp/catalogs-raw/off
 
       - name: Fallback Open Food Facts pack from previous release
         if: steps.build_off.outcome != 'success'
@@ -261,7 +263,23 @@ jobs:
       - name: Deploy to catalogs-dist branch
         if: steps.merge_packs.outputs.has_changes == 'true' || github.event.inputs.force == 'true'
         run: |
+          # Unchanged sources are not rebuilt: keep their published chunks, drop unreferenced ones.
+          git clone --depth 1 --branch catalogs-dist "https://github.com/${{ github.repository }}.git" /tmp/catalogs-prev || mkdir -p /tmp/catalogs-prev
+          rm -rf /tmp/catalogs-prev/.git
+          cp -n /tmp/catalogs-prev/* /tmp/catalogs-dist/ 2>/dev/null || true
           cd /tmp/catalogs-dist
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          sources = json.loads(Path('catalogs.json').read_text())['sources']
+          keep = {'catalogs.json', 'manifest.json'} | {c['file'] for e in sources.values() for c in e['chunks']}
+          missing = keep - {p.name for p in Path('.').iterdir()}
+          if missing:
+              raise SystemExit(f'Missing published chunks: {sorted(missing)[:5]}')
+          for p in Path('.').iterdir():
+              if p.is_file() and p.name not in keep:
+                  p.unlink()
+          PY
           git init -b catalogs-dist
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
