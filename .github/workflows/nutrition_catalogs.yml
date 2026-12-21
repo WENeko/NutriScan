@@ -263,7 +263,9 @@ jobs:
           tag_name: nutrition-catalogs
           name: "Nutrition Catalogs (Automated Monthly Update)"
           body: "Packs nutritionnels officiels compilés depuis CIQUAL, FSVO, TFDA, USDA, NIH DSLD et Open Food Facts (OFF, périmètre France). Mis à jour automatiquement."
-          files: /tmp/catalogs-dist/*
+          files: |
+            /tmp/catalogs-dist/catalogs.json
+            /tmp/catalogs-dist/manifest.json
           draft: false
           prerelease: false
 
