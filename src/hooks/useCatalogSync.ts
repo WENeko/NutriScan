@@ -6,8 +6,8 @@ import {
   syncCatalogSources,
   purgeCatalogSource,
   purgeOffCountry,
-  CatalogRevisionManifest,
-  CatalogStorageStats,
+  type CatalogRevisionManifest,
+  type CatalogStorageStats,
 } from "@/services/catalog/catalogIngestService";
 
 export function useCatalogSync() {

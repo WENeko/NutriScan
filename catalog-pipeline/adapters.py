@@ -4,12 +4,17 @@ import gzip
 import io
 import json
 import re
+import sys
 import zipfile
+from functools import lru_cache
 from pathlib import Path
 
 import ijson
 import openpyxl
+import pycountry
 from nutrients import FDC, OFF, PREFERENCE, TFDA, convert, label_key, label_unit, number, text
+
+UNMAPPED_OFF_COUNTRY_TAGS = set()
 
 
 def record(source, identity, name, values, **extra):
@@ -288,18 +293,21 @@ def dsld(path):
                         yield result
 
 
-_OFF_COUNTRY_MAP = {
-    'en:france': 'FR', 'france': 'FR', 'fr': 'FR',
-    'en:belgium': 'BE', 'belgium': 'BE', 'be': 'BE',
-    'en:switzerland': 'CH', 'switzerland': 'CH', 'ch': 'CH',
-    'en:canada': 'CA', 'canada': 'CA', 'ca': 'CA',
-    'en:luxembourg': 'LU', 'luxembourg': 'LU', 'lu': 'LU',
-    'en:united-states': 'US', 'united states': 'US', 'us': 'US', 'usa': 'US',
-    'en:germany': 'DE', 'germany': 'DE', 'de': 'DE',
-    'en:spain': 'ES', 'spain': 'ES', 'es': 'ES',
-    'en:italy': 'IT', 'italy': 'IT', 'it': 'IT',
-    'en:united-kingdom': 'GB', 'united kingdom': 'GB', 'uk': 'GB', 'gb': 'GB',
-}
+@lru_cache(maxsize=None)
+def _off_iso_country(tag):
+    name = tag.split(':')[-1].replace('-', ' ').strip()
+    try:
+        country = (
+            pycountry.countries.get(alpha_2=name.upper())
+            if len(name) == 2 and name.isalpha()
+            else pycountry.countries.lookup(name)
+        )
+    except LookupError:
+        if tag not in UNMAPPED_OFF_COUNTRY_TAGS:
+            print(f'[OFF] no ISO-3166-1 mapping for country tag: {tag!r}', file=sys.stderr)
+        UNMAPPED_OFF_COUNTRY_TAGS.add(tag)
+        return None
+    return country.alpha_2 if country else None
 
 
 def extract_iso_countries(tags):
@@ -311,13 +319,10 @@ def extract_iso_countries(tags):
         raw_list = []
     found = set()
     for tag in raw_list:
-        norm = tag if tag.startswith('en:') else tag.split(':')[-1]
-        iso = _OFF_COUNTRY_MAP.get(norm) or _OFF_COUNTRY_MAP.get(tag)
-        if iso:
-            found.add(iso)
-        elif len(tag) == 2 and tag.isalpha():
-            found.add(tag.upper())
-    return sorted(found) or ['FR']
+        country_code = _off_iso_country(tag)
+        if country_code:
+            found.add(country_code)
+    return sorted(found)
 
 
 def off_food(product):

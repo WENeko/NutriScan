@@ -39,7 +39,13 @@ class OffTests(unittest.TestCase):
         self.assertEqual(len(foods), 1)
         self.assertEqual(foods[0]['barcode'], '000123')
         self.assertEqual(foods[0]['name'], 'Crème\t"noisette"\nfrançaise')
+        self.assertEqual(foods[0]['countries'], ['BE', 'FR'])
         self.assertEqual(len(list(adapters.off(path, ()))), 2)
+
+    def test_country_codes_are_resolved_from_iso_registry(self):
+        self.assertEqual(adapters.extract_iso_countries('en:singapore,en:india'), ['IN', 'SG'])
+        self.assertEqual(adapters.extract_iso_countries('en:sg'), ['SG'])
+        self.assertEqual(adapters.extract_iso_countries('en:not-a-country'), [])
 
     def test_official_energy_zero_and_missing(self):
         path = self.tsv([self.row(**{'energy-kcal_100g': '0', 'energy_100g': '418.4',
@@ -68,13 +74,26 @@ class OffTests(unittest.TestCase):
         self.assertEqual(next(adapters.off(path, ('en:france',)))['per100']['calories'], 123)
 
     def test_pack_merge_and_unchanged_guard(self):
-        path = self.tsv([self.row(**{'energy-kcal_100g': '123'})])
+        path = self.tsv([
+            self.row(**{'energy-kcal_100g': '123'}),
+            self.row(code='999', countries_tags='en:india'),
+        ])
         output = self.root / 'raw' / 'off'
         entry = catalogs.build('off', [path], output)
         merged = merge(self.root / 'raw', self.root / 'dist', 'WENeko/NutriScan')
         self.assertEqual(merged['changedSources'], ['off'])
         self.assertEqual(merged['sources']['off']['count'], 1)
-        self.assertTrue(merged['sources']['off']['chunks'][0]['url'].endswith('.json.gz'))
+        self.assertEqual(merged['sources']['off']['skipped'], 1)
+        countries = {c['code']: c for c in merged['sources']['off']['countries']}
+        self.assertEqual(set(countries), {'BE', 'FR'})
+        france = countries['FR']
+        self.assertEqual(france['count'], 1)
+        self.assertTrue(france['revisedAt'])
+        self.assertTrue(france['chunks'][0]['url'].endswith('.json.gz'))
+        revision_manifest = json.loads((self.root / 'dist' / 'manifest.json').read_text())
+        revision_countries = revision_manifest['sources']['off']['countries']
+        self.assertEqual({c['code'] for c in revision_countries}, {'BE', 'FR'})
+        self.assertLess((self.root / 'dist' / 'manifest.json').stat().st_size, 65536)
         url = catalogs.SOURCES['off']['url']
         self.assertTrue(url.endswith('fr.openfoodfacts.org.products.csv.gz'))
         signature = {'etag': 'same', 'bytes': 100}

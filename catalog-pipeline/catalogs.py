@@ -15,10 +15,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
 import adapters
+import pycountry
 from nutrients import UNITS
 
 ROOT = Path(__file__).resolve().parent
@@ -166,7 +168,10 @@ def discover(source):
 
 def pipeline_revision():
     """Parsing rules version: a rule change must rebuild even when upstream is unchanged."""
-    return digest(b''.join((ROOT / name).read_bytes() for name in ('nutrients.py', 'adapters.py')))
+    return digest(b''.join(
+        (ROOT / name).read_bytes()
+        for name in ('nutrients.py', 'adapters.py', 'catalogs.py', 'requirements.txt')
+    ))
 
 
 def head(url):
@@ -287,15 +292,25 @@ def _select_reader(source, path, countries):
     return getattr(adapters, source)(path)
 
 
-def build(source, paths, output, countries=('en:france',), chunk_size=1000, upstream=None, degraded_source=None):
+def build(source, paths, output, countries=(), chunk_size=1000, upstream=None, degraded_source=None):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     config = SOURCES[source]
+    if source == 'off':
+        adapters.UNMAPPED_OFF_COUNTRY_TAGS.clear()
     with tempfile.TemporaryDirectory() as tmp:
         import math
         db = sqlite3.connect(str(Path(tmp) / 'spool.db'))
         db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, score REAL, value TEXT NOT NULL)')
+        if source == 'off':
+            db.execute('CREATE TABLE record_countries (food_id TEXT NOT NULL, country TEXT NOT NULL, PRIMARY KEY (food_id, country))')
+            db.execute('CREATE INDEX record_countries_country ON record_countries(country)')
         read, skipped = 0, 0
+        selected_country_codes = {
+            code
+            for tag in countries
+            for code in adapters.extract_iso_countries(tag)
+        }
         for path in paths:
             reader = _select_reader(source, path, countries)
             for item in reader:
@@ -320,16 +335,30 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
                 existing = db.execute('SELECT score FROM records WHERE id = ?', (item['id'],)).fetchone()
                 if existing is None or score >= existing[0]:
                     db.execute('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', (item['id'], score, canonical(item).decode()))
+                if source == 'off':
+                    item_countries = set(item.get('countries') or [])
+                    if selected_country_codes:
+                        item_countries.intersection_update(selected_country_codes)
+                    db.executemany(
+                        'INSERT OR IGNORE INTO record_countries (food_id, country) VALUES (?, ?)',
+                        ((item['id'], code) for code in item_countries),
+                    )
                 if read % 1000 == 0:
                     db.commit()
         db.commit()
 
-        count = db.execute('SELECT COUNT(*) FROM records').fetchone()[0]
+        count = (
+            db.execute('SELECT COUNT(DISTINCT food_id) FROM record_countries').fetchone()[0]
+            if source == 'off'
+            else db.execute('SELECT COUNT(*) FROM records').fetchone()[0]
+        )
         if not count:
             raise ValueError(source + ': no usable records; refusing empty pack')
-        chunks, rows = [], []
 
-        def emit():
+        def emit(rows):
+            chunks = []
+            if not rows:
+                return chunks
             raw = canonical(rows)
             compressed = gzip.compress(raw, mtime=0)
             sha = digest(compressed)
@@ -343,16 +372,57 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
                 'count': len(rows),
                 'encoding': 'gzip',
             })
-            rows.clear()
+            return chunks
 
-        for (value,) in db.execute('SELECT value FROM records ORDER BY score DESC, id ASC'):
-            rows.append(json.loads(value))
-            if len(rows) == chunk_size:
-                emit()
-        if rows:
-            emit()
+        countries_manifest = []
+        if source == 'off':
+            revised_at = datetime.now(timezone.utc).isoformat()
+            country_codes = db.execute('SELECT DISTINCT country FROM record_countries').fetchall()
+            for (code,) in country_codes:
+                country = pycountry.countries.get(alpha_2=code)
+                if country is None:
+                    continue
+                country_count = db.execute(
+                    'SELECT COUNT(*) FROM record_countries WHERE country = ?', (code,)
+                ).fetchone()[0]
+                country_chunks, rows = [], []
+                for (value,) in db.execute(
+                    'SELECT r.value FROM records r JOIN record_countries c ON c.food_id = r.id '
+                    'WHERE c.country = ? ORDER BY r.score DESC, r.id ASC',
+                    (code,),
+                ):
+                    rows.append(json.loads(value))
+                    if len(rows) == chunk_size:
+                        country_chunks.extend(emit(rows))
+                        rows = []
+                if rows:
+                    country_chunks.extend(emit(rows))
+                country_revision = digest(canonical([chunk['sha256'] for chunk in country_chunks]))
+                countries_manifest.append({
+                    'code': code,
+                    'name': country.name,
+                    'count': country_count,
+                    'revision': country_revision,
+                    'revisedAt': revised_at,
+                    'chunks': country_chunks,
+                })
+            countries_manifest.sort(key=lambda entry: (entry['name'].casefold(), entry['code']))
+            revision = digest(canonical([
+                [entry['code'], entry['name'], entry['count'], entry['revision']]
+                for entry in countries_manifest
+            ]))
+            chunks = []
+        else:
+            chunks, rows = [], []
+            for (value,) in db.execute('SELECT value FROM records ORDER BY score DESC, id ASC'):
+                rows.append(json.loads(value))
+                if len(rows) == chunk_size:
+                    chunks.extend(emit(rows))
+                    rows = []
+            if rows:
+                chunks.extend(emit(rows))
+            revision = digest(canonical([c['sha256'] for c in chunks]))
         db.close()
-    revision = digest(canonical([c['sha256'] for c in chunks]))
     manifest = {
         'name': config['name'],
         'source': source,
@@ -365,10 +435,13 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
         'sourcePage': config['page'],
         'nutrientUnits': UNITS,
         'chunks': chunks,
-        'scope': {'countries': list(countries)} if source == 'off' else {'dataset': 'full supplied files'},
+        'scope': {'countries': [entry['code'] for entry in countries_manifest]} if source == 'off' else {'dataset': 'full supplied files'},
         'upstream': upstream or [],
         'pipeline': pipeline_revision(),
     }
+    if source == 'off':
+        manifest['countries'] = countries_manifest
+        manifest['unmappedCountryTags'] = sorted(adapters.UNMAPPED_OFF_COUNTRY_TAGS)
     if degraded_source:
         manifest['degradedSource'] = degraded_source
     (output / (source + '-manifest.json')).write_bytes(canonical(manifest))
@@ -380,7 +453,7 @@ def main():
     p.add_argument('--source', required=True, choices=SOURCES)
     p.add_argument('--output', required=True)
     p.add_argument('--input', action='append', help='Already-downloaded official file or fragment archive (repeatable)')
-    p.add_argument('--off-countries', default='en:france', help='Comma-separated OFF tags; * = all countries')
+    p.add_argument('--off-countries', default='*', help='Comma-separated OFF tags; * = all countries')
     p.add_argument('--previous', help='Previously published catalogs.json, to skip unchanged upstream files')
     args = p.parse_args()
     countries = () if args.off_countries == '*' else tuple(args.off_countries.split(','))

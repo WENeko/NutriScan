@@ -1,10 +1,11 @@
 # Roadmap
 
-## OFF — export CSV officiel
-- [x] Remplacer le dump JSON mondial par le CSV compressé, conserver le filtrage France et la lecture progressive
-- [x] Préserver les calories, micronutriments et mises à jour indépendantes des autres sources
-- [ ] Vérifier les tests du parseur, du pack et de la publication
-- [ ] Exécuter la publication complète — lancement GitHub Actions nécessaire
+## OFF — catalogue mondial par pays
+- [x] Dériver les pays et codes ISO-2 depuis les fiches qualifiées du dump mondial
+- [x] Publier un manifeste pays avec nom, compte, révision et packs téléchargeables par pays
+- [x] Sélectionner et rechercher les pays disponibles dans l’application, avec compte de fiches
+- [x] Vérifier les tests du parseur, du pack pays et de la publication du manifeste
+- [ ] Exécuter le workflow planifié et vérifier la publication réelle des packs mondiaux
 
 ## Hybride cloud — 20 décembre
 - [x] Décomposer les ingrédients identifiables uniquement dans le prompt hybride, sans inventer ni compter deux fois

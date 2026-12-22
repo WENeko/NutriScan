@@ -167,7 +167,7 @@ jobs:
         env:
           CATALOG_MAX_DOWNLOAD_BYTES: '3221225472'
         run: |
-          python3 catalog-pipeline/catalogs.py --source off --previous /tmp/prev-manifest.json --off-countries en:france --output /tmp/catalogs-raw/off
+          python3 catalog-pipeline/catalogs.py --source off --previous /tmp/prev-manifest.json --off-countries '*' --output /tmp/catalogs-raw/off
 
       - name: Fallback Open Food Facts pack from previous release
         if: steps.build_off.outcome != 'success'
@@ -205,6 +205,26 @@ jobs:
                   continue
               chunks = data.get('chunks') or []
               count = int(data.get('count') or 0)
+              if src == 'off' and data.get('countries'):
+                  countries = data['countries']
+                  if not data.get('revision') or count <= 0 or not countries:
+                      warnings.append(f'{src}: incomplete country manifest')
+                      manifest_path.unlink(missing_ok=True)
+                      continue
+                  invalid_country = False
+                  for country in countries:
+                      country_chunks = country.get('chunks') or []
+                      country_count = int(country.get('count') or 0)
+                      missing = [ch['file'] for ch in country_chunks if not (src_dir / ch['file']).is_file()]
+                      if not country.get('code') or not country.get('name') or not country.get('revision') or not country.get('revisedAt') or not country_chunks or country_count <= 0 or missing:
+                          warnings.append(f"{src}: invalid country entry {country.get('code')}")
+                          invalid_country = True
+                          break
+                  if invalid_country:
+                      manifest_path.unlink(missing_ok=True)
+                      continue
+                  valid_sources += 1
+                  continue
               if not data.get('revision') or not chunks or count <= 0:
                   warnings.append(f'{src}: incomplete manifest (count={count}, chunks={len(chunks)})')
                   manifest_path.unlink(missing_ok=True)
@@ -262,7 +282,7 @@ jobs:
         with:
           tag_name: nutrition-catalogs
           name: "Nutrition Catalogs (Automated Monthly Update)"
-          body: "Packs nutritionnels officiels compilés depuis CIQUAL, FSVO, TFDA, USDA, NIH DSLD et Open Food Facts (OFF, périmètre France). Mis à jour automatiquement."
+          body: "Packs nutritionnels officiels compilés depuis CIQUAL, FSVO, TFDA, USDA, NIH DSLD et Open Food Facts (OFF, pays disponibles dans le dump mondial). Mis à jour automatiquement."
           files: |
             /tmp/catalogs-dist/catalogs.json
             /tmp/catalogs-dist/manifest.json
@@ -281,7 +301,11 @@ jobs:
           import json
           from pathlib import Path
           sources = json.loads(Path('catalogs.json').read_text())['sources']
-          keep = {'catalogs.json', 'manifest.json'} | {c['file'] for e in sources.values() for c in e['chunks']}
+          keep = {'catalogs.json', 'manifest.json'}
+          for entry in sources.values():
+              keep.update(c['file'] for c in entry.get('chunks', []))
+              for country in entry.get('countries', []):
+                  keep.update(c['file'] for c in country.get('chunks', []))
           missing = keep - {p.name for p in Path('.').iterdir()}
           if missing:
               raise SystemExit(f'Missing published chunks: {sorted(missing)[:5]}')

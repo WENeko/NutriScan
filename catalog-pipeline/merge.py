@@ -11,20 +11,48 @@ from catalogs import canonical, digest
 
 
 def verify_source(entry, directory):
-    total = 0
-    for chunk in entry['chunks']:
-        filename = chunk['file']
-        if Path(filename).name != filename:
-            raise ValueError('Unsafe asset path')
-        data = (directory / filename).read_bytes()
-        if len(data) != chunk['bytes'] or digest(data) != chunk['sha256']:
-            raise ValueError('Checksum mismatch: ' + filename)
-        items = json.loads(gzip.decompress(data))
-        if len(items) != chunk['count']:
-            raise ValueError('Chunk count mismatch')
-        total += len(items)
-    if total != entry['count'] or not total:
-        raise ValueError('Empty or inconsistent source')
+    def verify_chunks(chunks, expected_count):
+        total = 0
+        for chunk in chunks:
+            filename = chunk['file']
+            if Path(filename).name != filename:
+                raise ValueError('Unsafe asset path')
+            data = (directory / filename).read_bytes()
+            if len(data) != chunk['bytes'] or digest(data) != chunk['sha256']:
+                raise ValueError('Checksum mismatch: ' + filename)
+            items = json.loads(gzip.decompress(data))
+            if len(items) != chunk['count']:
+                raise ValueError('Chunk count mismatch')
+            total += len(items)
+        if total != expected_count or not total:
+            raise ValueError('Empty or inconsistent source')
+
+    if entry.get('countries'):
+        seen_codes = set()
+        associated_count = 0
+        for country in entry['countries']:
+            code = country.get('code')
+            if not isinstance(code, str) or len(code) != 2 or not code.isalpha() or not code.isupper() or code in seen_codes:
+                raise ValueError('Invalid or duplicate OFF country code')
+            seen_codes.add(code)
+            if (
+                not country.get('name')
+                or not country.get('revision')
+                or not country.get('revisedAt')
+                or country.get('count', 0) <= 0
+            ):
+                raise ValueError('Incomplete OFF country metadata')
+            associated_count += country['count']
+            verify_chunks(country.get('chunks') or [], country['count'])
+        if (
+            entry.get('count', 0) <= 0
+            or entry['count'] > associated_count
+            or not entry.get('revision')
+        ):
+            raise ValueError('Empty or invalid OFF manifest')
+        return
+
+    verify_chunks(entry['chunks'], entry['count'])
 
 
 def merge(input_dir, output_dir, repository, previous=None):
@@ -55,9 +83,24 @@ def merge(input_dir, output_dir, repository, previous=None):
                 entry['checkedAt'] = previous_entry['checkedAt']
             else:
                 entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
+            if source == 'off' and entry.get('countries'):
+                previous_countries = {
+                    country['code']: country
+                    for country in previous_entry.get('countries', [])
+                } if previous_entry else {}
+                for country in entry['countries']:
+                    previous_country = previous_countries.get(country['code'])
+                    if previous_country and previous_country.get('revision') == country['revision']:
+                        country['revisedAt'] = previous_country.get('revisedAt') or entry['checkedAt']
+                    else:
+                        country['revisedAt'] = entry['checkedAt']
             for chunk in entry['chunks']:
                 shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
                 chunk['url'] = base + chunk['file']
+            for country in entry.get('countries', []):
+                for chunk in country.get('chunks', []):
+                    shutil.copyfile(matches[0].parent / chunk['file'], out / chunk['file'])
+                    chunk['url'] = base + chunk['file']
             sources[source] = entry
         except Exception as error:
             failures.append(source + ': ' + str(error))
@@ -69,20 +112,28 @@ def merge(input_dir, output_dir, repository, previous=None):
         'changedSources': changed,
     }
     (out / 'catalogs.json').write_bytes(canonical(manifest))
+    revision_sources = {}
+    for source, entry in sorted(sources.items()):
+        revision_sources[source] = {
+            'revision': entry.get('revision', ''),
+            'checkedAt': entry.get('checkedAt') or datetime.now(timezone.utc).isoformat(),
+        }
+        if source == 'off':
+            revision_sources[source]['countries'] = [
+                {
+                    key: country[key]
+                    for key in ('code', 'name', 'count', 'revision', 'revisedAt')
+                }
+                for country in entry.get('countries', [])
+            ]
     revision_manifest = {
         'schemaVersion': 1,
         'generatedAt': manifest['generatedAt'],
-        'sources': {
-            source: {
-                'revision': entry.get('revision', ''),
-                'checkedAt': entry.get('checkedAt') or datetime.now(timezone.utc).isoformat(),
-            }
-            for source, entry in sorted(sources.items())
-        },
+        'sources': revision_sources,
     }
     revision_bytes = canonical(revision_manifest)
-    if len(revision_bytes) >= 1024:
-        raise ValueError(f'Compact revision manifest exceeds 1 KB ({len(revision_bytes)} bytes)')
+    if len(revision_bytes) >= 65536:
+        raise ValueError(f'Revision manifest exceeds 64 KiB ({len(revision_bytes)} bytes)')
     (out / 'manifest.json').write_bytes(revision_bytes)
     return manifest
 

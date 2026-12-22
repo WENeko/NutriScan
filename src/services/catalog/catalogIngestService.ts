@@ -13,6 +13,7 @@ export interface NormalizedCatalogItem {
   per100?: Record<string, number>;
   perServing?: Record<string, number>;
   country?: string;
+  countries?: string[];
 }
 
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
@@ -113,14 +114,14 @@ export async function insertCatalogBatch(
       Object.keys(extra).length > 0 ? JSON.stringify(extra) : null
     );
 
-    const rawCountries: string[] = Array.isArray(country)
-      ? country
-      : country
-      ? [country]
+    const rawCountries: string[] = country
+      ? Array.isArray(country)
+        ? country
+        : [country]
+      : item.countries?.length
+      ? item.countries
       : item.country
       ? [item.country]
-      : item.source === "off"
-      ? ["FR"]
       : [];
 
     for (const c of rawCountries) {
@@ -154,12 +155,31 @@ export interface CatalogManifestChunk {
   count: number;
 }
 
+export interface CatalogManifestCountry {
+  code: string;
+  name: string;
+  count: number;
+  revision: string;
+  revisedAt: string;
+  chunks: CatalogManifestChunk[];
+}
+
+export interface CatalogCountrySummary {
+  code: string;
+  name: string;
+  count: number;
+  revision: string;
+  revisedAt: string;
+}
+
 export interface CatalogManifestSource {
   name: string;
   source: string;
   revision: string;
   count: number;
   chunks: CatalogManifestChunk[];
+  countries?: CatalogManifestCountry[];
+  checkedAt?: string;
 }
 
 export interface CatalogManifest {
@@ -171,6 +191,7 @@ export interface CatalogManifest {
 export interface CatalogRevisionSource {
   revision: string;
   checkedAt: string;
+  countries?: CatalogCountrySummary[];
 }
 
 export interface CatalogRevisionManifest {
@@ -226,19 +247,42 @@ export async function syncCatalogSources(
 
   for (const sourceKey of targetSources) {
     const sourceMeta = manifest.sources?.[sourceKey];
-    if (!sourceMeta || !sourceMeta.chunks?.length) continue;
+    if (!sourceMeta) continue;
+    const selectedCountries = Array.isArray(country) ? country : [country];
+    const countryPacks =
+      sourceKey === "off"
+        ? selectedCountries.map((code) => {
+            const pack = sourceMeta.countries?.find(
+              (entry) => entry.code === code.toUpperCase()
+            );
+            if (!pack) {
+              throw new Error(`Aucun catalogue Open Food Facts disponible pour ${code}.`);
+            }
+            return pack;
+          })
+        : [];
+    const chunks =
+      sourceKey === "off"
+        ? countryPacks.flatMap((pack) =>
+            pack.chunks.map((chunk) => ({ chunk, country: pack.code }))
+          )
+        : (sourceMeta.chunks || []).map((chunk) => ({ chunk, country: undefined }));
+    if (!chunks.length) continue;
 
-    const totalSourceItems = sourceMeta.count;
+    const totalSourceItems =
+      sourceKey === "off"
+        ? countryPacks.reduce((total, pack) => total + pack.count, 0)
+        : sourceMeta.count;
     let sourceProcessed = 0;
 
-    for (const chunk of sourceMeta.chunks) {
+    for (const { chunk, country: packCountry } of chunks) {
       const chunkUrl = chunk.url || `${CATALOG_BASE_URL}/${chunk.file}`;
       const items = await fetchAndDecompressGzip(chunkUrl);
 
       const chunkSize = 200;
       for (let i = 0; i < items.length; i += chunkSize) {
         const batch = items.slice(i, i + chunkSize);
-        await insertCatalogBatch(batch, sourceKey === "off" ? country : undefined);
+        await insertCatalogBatch(batch, packCountry);
         sourceProcessed += batch.length;
         grandTotalInserted += batch.length;
 
@@ -268,6 +312,7 @@ export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
 export async function fetchCatalogManifest(): Promise<CatalogManifest> {
   const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
+    cache: "no-cache",
   });
   if (!manifestRes.ok) {
     throw new Error(`Impossible de joindre le catalogue (${manifestRes.status}).`);
@@ -286,8 +331,8 @@ export async function fetchCatalogRevisionManifest(): Promise<CatalogRevisionMan
   }
 
   const text = await manifestRes.text();
-  if (new TextEncoder().encode(text).byteLength >= 1024) {
-    throw new Error("Le manifeste compact dépasse la limite de 1 Ko.");
+  if (new TextEncoder().encode(text).byteLength >= 65536) {
+    throw new Error("Le manifeste des pays dépasse la limite de 64 Ko.");
   }
   const manifest = JSON.parse(text) as CatalogRevisionManifest;
   return manifest;

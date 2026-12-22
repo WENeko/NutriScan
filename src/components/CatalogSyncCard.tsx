@@ -1,14 +1,22 @@
-import React, { useState } from "react";
-import { Database, RefreshCw, Download, CheckCircle2, AlertCircle, Trash2, Globe, HardDrive } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Check, Database, RefreshCw, Download, CheckCircle2, AlertCircle, Trash2, Globe, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuCheckboxItem,
-} from "@/components/ui/dropdown-menu";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { useCatalogSync } from "@/hooks/useCatalogSync";
+import type { CatalogCountrySummary } from "@/services/catalog/catalogIngestService";
 
 interface CatalogSourceDef {
   key: string;
@@ -17,6 +25,8 @@ interface CatalogSourceDef {
   description: string;
   isSupplement?: boolean;
 }
+
+const EMPTY_COUNTRIES: CatalogCountrySummary[] = [];
 
 const SOURCES: CatalogSourceDef[] = [
   { key: "ciqual", name: "ANSES CIQUAL", region: "France", description: "Table officielle française de composition des aliments" },
@@ -27,23 +37,18 @@ const SOURCES: CatalogSourceDef[] = [
   { key: "dsld", name: "NIH DSLD", region: "États-Unis", description: "Compléments alimentaires (~214k étiquettes)", isSupplement: true },
 ];
 
-const AVAILABLE_COUNTRIES = [
-  { code: "FR", label: "France" },
-  { code: "BE", label: "Belgique" },
-  { code: "CH", label: "Suisse" },
-  { code: "CA", label: "Canada" },
-  { code: "LU", label: "Luxembourg" },
-  { code: "US", label: "États-Unis" },
-  { code: "DE", label: "Allemagne" },
-  { code: "ES", label: "Espagne" },
-  { code: "IT", label: "Italie" },
-  { code: "GB", label: "Royaume-Uni" },
-];
-
 function formatMegaBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 Mo";
   const mb = bytes / (1024 * 1024);
   return mb < 0.1 ? "< 0,1 Mo" : `${mb.toFixed(1).replace(".", ",")} Mo`;
+}
+
+function countryLabel(country: CatalogCountrySummary): string {
+  const localizedName =
+    typeof Intl.DisplayNames === "function"
+      ? new Intl.DisplayNames(["fr"], { type: "region" }).of(country.code)
+      : undefined;
+  return localizedName && localizedName !== country.code ? localizedName : country.name;
 }
 
 export const CatalogSyncCard: React.FC = () => {
@@ -63,7 +68,24 @@ export const CatalogSyncCard: React.FC = () => {
     refreshData,
   } = useCatalogSync();
 
-    const [selectedOffCountries, setSelectedOffCountries] = useState<string[]>(["FR"]);
+  const availableCountries = manifest?.sources?.off?.countries || EMPTY_COUNTRIES;
+  const [selectedOffCountries, setSelectedOffCountries] = useState<string[]>(["FR"]);
+  const sortedCountries = useMemo(
+    () => [...availableCountries].sort((a, b) => countryLabel(a).localeCompare(countryLabel(b), "fr")),
+    [availableCountries]
+  );
+
+  useEffect(() => {
+    if (availableCountries.length === 0) return;
+    const availableCodes = new Set(availableCountries.map((country) => country.code));
+    setSelectedOffCountries((selected) => {
+      const retained = selected.filter((code) => availableCodes.has(code));
+      return retained.length > 0
+        ? retained
+        : [availableCodes.has("FR") ? "FR" : availableCountries[0].code];
+    });
+  }, [availableCountries]);
+  const selectedCountry = sortedCountries.find((c) => c.code === selectedOffCountries[0]);
 
   const toggleOffCountry = (code: string) => {
     setSelectedOffCountries((prev) =>
@@ -193,7 +215,7 @@ export const CatalogSyncCard: React.FC = () => {
                     variant={localCount > 0 && !hasUpdate ? "ghost" : "outline"}
                     size="sm"
                     onClick={() => void syncSingleSource(source.key, isOff ? selectedOffCountries : "FR")}
-                    disabled={!!syncingSource}
+                    disabled={!!syncingSource || (isOff && (!availableCountries.length || selectedOffCountries.length === 0))}
                     className={`h-7 text-xs px-2.5 gap-1.5 shrink-0 ${hasUpdate ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600" : ""}`}
                   >
                     {isSyncingThis ? (
@@ -224,31 +246,45 @@ export const CatalogSyncCard: React.FC = () => {
                     <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
                       <Globe className="h-3 w-3" /> Pays cibles pour OFF :
                     </span>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                    <Popover>
+                      <PopoverTrigger asChild>
                         <Button
                           variant="outline"
                           size="sm"
                           className="h-6 px-2 text-[11px] font-normal"
                         >
                           {selectedOffCountries.length === 1
-                            ? selectedOffCountries[0]
-                            : `${selectedOffCountries.length} pays (${selectedOffCountries.join(", ")})`}
+                            ? selectedCountry
+                              ? `${countryLabel(selectedCountry)} (${selectedOffCountries[0]})`
+                              : selectedOffCountries[0]
+                            : `${selectedOffCountries.length} pays sélectionnés`}
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48 max-h-56 overflow-y-auto bg-popover z-50">
-                        {AVAILABLE_COUNTRIES.map((c) => (
-                          <DropdownMenuCheckboxItem
-                            key={c.code}
-                            checked={selectedOffCountries.includes(c.code)}
-                            onCheckedChange={() => toggleOffCountry(c.code)}
-                            className="text-xs"
-                          >
-                            {c.label} ({c.code})
-                          </DropdownMenuCheckboxItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="w-72 p-0">
+                        <Command>
+                          <CommandInput placeholder="Rechercher un pays..." />
+                          <CommandList>
+                            <CommandEmpty>Aucun pays trouvé.</CommandEmpty>
+                            <CommandGroup>
+                              {sortedCountries.map((c) => (
+                                <CommandItem
+                                  key={c.code}
+                                  value={`${countryLabel(c)} ${c.name} ${c.code}`}
+                                  onSelect={() => toggleOffCountry(c.code)}
+                                  className="text-xs"
+                                >
+                                  <Check className={`mr-2 h-4 w-4 ${selectedOffCountries.includes(c.code) ? "opacity-100" : "opacity-0"}`} />
+                                  <span className="min-w-0 flex-1 truncate">{countryLabel(c)} ({c.code})</span>
+                                  <span className="ml-2 shrink-0 text-[10px] text-muted-foreground">
+                                    {c.count.toLocaleString("fr-FR")} fiches
+                                  </span>
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
 
 
