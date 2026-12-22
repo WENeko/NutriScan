@@ -2,6 +2,12 @@ import React, { useState } from "react";
 import { Database, RefreshCw, Download, CheckCircle2, AlertCircle, Trash2, Globe, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
 import { useCatalogSync } from "@/hooks/useCatalogSync";
 
 interface CatalogSourceDef {
@@ -57,7 +63,17 @@ export const CatalogSyncCard: React.FC = () => {
     refreshData,
   } = useCatalogSync();
 
-  const [selectedOffCountry, setSelectedOffCountry] = useState("FR");
+    const [selectedOffCountries, setSelectedOffCountries] = useState<string[]>(["FR"]);
+
+  const toggleOffCountry = (code: string) => {
+    setSelectedOffCountries((prev) =>
+      prev.includes(code)
+        ? prev.length > 1
+          ? prev.filter((c) => c !== code)
+          : prev
+        : [...prev, code]
+    );
+  };
 
   return (
     <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm space-y-4">
@@ -176,7 +192,7 @@ export const CatalogSyncCard: React.FC = () => {
                   <Button
                     variant={localCount > 0 && !hasUpdate ? "ghost" : "outline"}
                     size="sm"
-                    onClick={() => void syncSingleSource(source.key, isOff ? selectedOffCountry : "FR")}
+                    onClick={() => void syncSingleSource(source.key, isOff ? selectedOffCountries : "FR")}
                     disabled={!!syncingSource}
                     className={`h-7 text-xs px-2.5 gap-1.5 shrink-0 ${hasUpdate ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600" : ""}`}
                   >
@@ -201,24 +217,40 @@ export const CatalogSyncCard: React.FC = () => {
               </div>
 
               {/* Sélecteur de pays spécifique pour Open Food Facts */}
+              {/* Sélecteur de pays multiple pour Open Food Facts */}
               {isOff && (
                 <div className="rounded-md bg-muted/40 p-2 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                      <Globe className="h-3 w-3" /> Pays cible pour OFF :
+                      <Globe className="h-3 w-3" /> Pays cibles pour OFF :
                     </span>
-                    <select
-                      value={selectedOffCountry}
-                      onChange={(e) => setSelectedOffCountry(e.target.value)}
-                      className="h-6 rounded border border-border bg-background px-2 text-[11px] text-foreground"
-                    >
-                      {AVAILABLE_COUNTRIES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label} ({c.code})
-                        </option>
-                      ))}
-                    </select>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] font-normal"
+                        >
+                          {selectedOffCountries.length === 1
+                            ? selectedOffCountries[0]
+                            : `${selectedOffCountries.length} pays (${selectedOffCountries.join(", ")})`}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48 max-h-56 overflow-y-auto bg-popover z-50">
+                        {AVAILABLE_COUNTRIES.map((c) => (
+                          <DropdownMenuCheckboxItem
+                            key={c.code}
+                            checked={selectedOffCountries.includes(c.code)}
+                            onCheckedChange={() => toggleOffCountry(c.code)}
+                            className="text-xs"
+                          >
+                            {c.label} ({c.code})
+                          </DropdownMenuCheckboxItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
+
 
                   {installedCountries.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 pt-1">
