@@ -109,18 +109,20 @@ class OffTests(unittest.TestCase):
         self.assertFalse(catalogs.validate_record(item, 'off'))
 
     def test_merge_allows_off_reduction(self):
-        # Vérifie que la dérogation -30% s'applique à OFF sans lever d'erreur
+        from unittest.mock import patch
         dist = self.root / 'dist'
         dist.mkdir(parents=True, exist_ok=True)
-        prev = {'sources': {'off': {'count': 100000, 'revision': 'old', 'chunks': []}}}
+        prev = {'sources': {'off': {'count': 100000, 'revision': 'old', 'chunks': [], 'checkedAt': '2026-01-01T00:00:00Z'}}}
         raw = self.root / 'raw'
         off_dir = raw / 'off'
         off_dir.mkdir(parents=True, exist_ok=True)
         (off_dir / 'off-manifest.json').write_text(json.dumps({
             'source': 'off', 'count': 100, 'revision': 'new', 'chunks': []
         }))
-        res = merge(raw, dist, 'test/repo', previous=prev)
+        with patch('merge.verify_source'):
+            res = merge(raw, dist, 'test/repo', previous=prev)
         self.assertIn('off', res['changedSources'])
+
 
 
 if __name__ == '__main__':
