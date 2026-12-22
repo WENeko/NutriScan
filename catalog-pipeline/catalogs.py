@@ -237,6 +237,35 @@ def validate_record(item, source):
     ):
         raise ValueError('Invalid nutrients')
     canonical(item)  # Reject NaN/Infinity too.
+
+    if source == 'off':
+        cal = values.get('calories')
+        p = values.get('proteins')
+        c = values.get('carbs')
+        f = values.get('fats')
+        if cal is None or p is None or c is None or f is None:
+            return False
+
+        if not (0 <= p <= 100 and 0 <= c <= 100 and 0 <= f <= 100 and 0 <= cal <= 900):
+            return False
+        if p + c + f > 105:
+            return False
+
+        calc = 4.0 * p + 4.0 * c + 9.0 * f
+        if cal > 50 and calc < 10:
+            return False
+        if calc > 80 and cal < 20:
+            return False
+        if calc >= 20:
+            diff = abs(cal - calc)
+            if diff > max(50.0, 0.50 * calc):
+                return False
+
+        name = str(item.get('name') or '').strip()
+        barcode = str(item.get('barcode') or '').strip()
+        if len(name) < 2 or len(barcode) < 4:
+            return False
+
     return item.get('kind') == 'supplement' or bool(values)
 
 
@@ -263,8 +292,9 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
     output.mkdir(parents=True, exist_ok=True)
     config = SOURCES[source]
     with tempfile.TemporaryDirectory() as tmp:
+        import math
         db = sqlite3.connect(str(Path(tmp) / 'spool.db'))
-        db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        db.execute('CREATE TABLE records (id TEXT PRIMARY KEY, score REAL, value TEXT NOT NULL)')
         read, skipped = 0, 0
         for path in paths:
             reader = _select_reader(source, path, countries)
@@ -275,10 +305,25 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
                     continue
                 item.update(license=config['license'], attribution=config['attribution'])
                 item.setdefault('sourceUrl', config['page'])
-                db.execute('INSERT OR REPLACE INTO records VALUES (?, ?)', (item['id'], canonical(item).decode()))
+                
+                score = 0.0
+                if source == 'off':
+                    scans = float(item.get('scans') or 0)
+                    completeness = float(item.get('completeness') or 0)
+                    ts = float(item.get('sourceVersion') or 0)
+                    scan_score = min(50.0, 12.5 * math.log10(1.0 + max(0.0, scans)))
+                    comp_score = min(30.0, max(0.0, completeness) * 30.0)
+                    age_s = max(0.0, 1798000000.0 - ts)
+                    fresh_score = max(0.0, min(20.0, 20.0 * (1.0 - age_s / (8 * 365 * 86400))))
+                    score = scan_score + comp_score + fresh_score
+
+                existing = db.execute('SELECT score FROM records WHERE id = ?', (item['id'],)).fetchone()
+                if existing is None or score >= existing[0]:
+                    db.execute('INSERT OR REPLACE INTO records VALUES (?, ?, ?)', (item['id'], score, canonical(item).decode()))
                 if read % 1000 == 0:
                     db.commit()
         db.commit()
+
         count = db.execute('SELECT COUNT(*) FROM records').fetchone()[0]
         if not count:
             raise ValueError(source + ': no usable records; refusing empty pack')
@@ -300,7 +345,7 @@ def build(source, paths, output, countries=('en:france',), chunk_size=1000, upst
             })
             rows.clear()
 
-        for (value,) in db.execute('SELECT value FROM records ORDER BY id'):
+        for (value,) in db.execute('SELECT value FROM records ORDER BY score DESC, id ASC'):
             rows.append(json.loads(value))
             if len(rows) == chunk_size:
                 emit()
