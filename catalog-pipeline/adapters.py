@@ -288,6 +288,38 @@ def dsld(path):
                         yield result
 
 
+_OFF_COUNTRY_MAP = {
+    'en:france': 'FR', 'france': 'FR', 'fr': 'FR',
+    'en:belgium': 'BE', 'belgium': 'BE', 'be': 'BE',
+    'en:switzerland': 'CH', 'switzerland': 'CH', 'ch': 'CH',
+    'en:canada': 'CA', 'canada': 'CA', 'ca': 'CA',
+    'en:luxembourg': 'LU', 'luxembourg': 'LU', 'lu': 'LU',
+    'en:united-states': 'US', 'united states': 'US', 'us': 'US', 'usa': 'US',
+    'en:germany': 'DE', 'germany': 'DE', 'de': 'DE',
+    'en:spain': 'ES', 'spain': 'ES', 'es': 'ES',
+    'en:italy': 'IT', 'italy': 'IT', 'it': 'IT',
+    'en:united-kingdom': 'GB', 'united kingdom': 'GB', 'uk': 'GB', 'gb': 'GB',
+}
+
+
+def extract_iso_countries(tags):
+    if isinstance(tags, str):
+        raw_list = [t.strip().lower() for t in tags.split(',') if t.strip()]
+    elif isinstance(tags, (list, set, tuple)):
+        raw_list = [str(t).strip().lower() for t in tags if str(t).strip()]
+    else:
+        raw_list = []
+    found = set()
+    for tag in raw_list:
+        norm = tag if tag.startswith('en:') else tag.split(':')[-1]
+        iso = _OFF_COUNTRY_MAP.get(norm) or _OFF_COUNTRY_MAP.get(tag)
+        if iso:
+            found.add(iso)
+        elif len(tag) == 2 and tag.isalpha():
+            found.add(tag.upper())
+    return sorted(found) or ['FR']
+
+
 def off_food(product):
     n = product.get('nutriments') or {}
     values = {}
@@ -306,6 +338,7 @@ def off_food(product):
             flags['calories'] = 'derived_from_kj'
     en_name = product.get('product_name_en')
     aliases = [en_name.strip()] if isinstance(en_name, str) and en_name.strip() else []
+    iso_countries = extract_iso_countries(product.get('countries_tags'))
     return record(
         'off',
         product['code'],
@@ -314,6 +347,9 @@ def off_food(product):
         aliases=aliases,
         brand=product.get('brands'),
         barcode=product['code'],
+        countries=iso_countries,
+        scans=number(product.get('unique_scans_n')) or 0,
+        completeness=number(product.get('completeness')) or 0,
         carbohydrateConvention='source_label_unspecified',
         nutrientFlags=flags,
         sourceVersion=product.get('last_modified_t'),
