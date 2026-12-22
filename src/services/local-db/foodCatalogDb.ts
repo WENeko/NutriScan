@@ -85,7 +85,11 @@ export function buildCatalogSearch(
 
 
 /** Passe de repli : racines des mots pivots (>= 3 lettres, hors mots vides). */
-export function buildFallbackSearch(query: string, limit: number): { sql: string; params: unknown[] } | null {
+export function buildFallbackSearch(
+  query: string,
+  limit: number,
+  country = "FR"
+): { sql: string; params: unknown[] } | null {
   const raw = cleanFoodQuery(query);
   if (!raw) return null;
   const tokens = normalizeSearch(raw)
@@ -97,10 +101,20 @@ export function buildFallbackSearch(query: string, limit: number): { sql: string
     .filter(Boolean)
     .slice(0, 4);
   if (!stems.length) return null;
-  const where = stems.map(() => "aliases LIKE ?").join(" OR ");
+  const where = stems.map(() => "f.aliases LIKE ?").join(" OR ");
   return {
-    sql: `SELECT id, source, name, per100_json FROM food_reference_catalog WHERE ${where} ORDER BY length(name) LIMIT ?`,
-    params: [...stems.map((s) => `%${s}%`), limit],
+    sql: `SELECT f.id, f.source_id, f.name, f.energy_kcal, f.proteins_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.extra_blob
+          FROM food_reference_catalog f
+          WHERE (${where})
+            AND (
+              f.source_id != 6
+              OR EXISTS (
+                SELECT 1 FROM food_catalog_country c
+                WHERE c.food_id = f.id AND c.country = ?
+              )
+            )
+          ORDER BY length(f.name) LIMIT ?`,
+    params: [...stems.map((s) => `%${s}%`), country.toUpperCase(), limit],
   };
 }
 
@@ -116,6 +130,16 @@ interface RawCatalogRow {
   sodium_mg: number | null;
   extra_blob: string | null;
 }
+
+export const CATALOG_SOURCE_LABELS: Record<string, string> = {
+  ciqual: "CIQUAL",
+  fsvo: "FSVO",
+  usda: "USDA",
+  tfda: "TFDA",
+  dsld: "DSLD",
+  cnf: "FCÉN",
+  off: "OFF",
+};
 
 export async function searchLocalFoodCatalog(query: string, limit = 10): Promise<LocalCatalogRecord[]> {
   const cleanQuery = cleanFoodQuery(query);
