@@ -1,5 +1,6 @@
 import { queryLocalRows, executeLocalSql } from "@/services/local-db/sqlite-client";
 import { normalizeName } from "@/services/hybrid/foodReferenceTable";
+import { SOURCE_ID_MAP } from "@/services/local-db/foodCatalogDb";
 
 export interface NormalizedCatalogItem {
   id: string;
