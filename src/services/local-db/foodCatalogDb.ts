@@ -188,5 +188,9 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
         },
       };
     });
+  } catch (err) {
+    console.warn("[FoodCatalogDb] Erreur recherche catalogue :", err);
+    return [];
   }
+}
 }
