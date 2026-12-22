@@ -96,6 +96,32 @@ class OffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'TSV columns'):
             list(adapters.off(path, ('en:france',)))
 
+    def test_reject_missing_mandatory_macros(self):
+        # Sans glucides
+        row_no_carbs = self.row(energy_kcal_100g='100', proteins_100g='5', fat_100g='2', carbohydrates_100g='')
+        item = adapters.off_food(row_no_carbs)
+        self.assertFalse(catalogs.validate_record(item, 'off'))
+
+    def test_reject_atwater_aberration(self):
+        # 800 kcal pour seulement 2g de protéines (calc = 8 kcal)
+        aberrant = self.row(energy_kcal_100g='800', proteins_100g='2', fat_100g='0', carbohydrates_100g='0')
+        item = adapters.off_food(aberrant)
+        self.assertFalse(catalogs.validate_record(item, 'off'))
+
+    def test_merge_allows_off_reduction(self):
+        # Vérifie que la dérogation -30% s'applique à OFF sans lever d'erreur
+        dist = self.root / 'dist'
+        dist.mkdir(parents=True, exist_ok=True)
+        prev = {'sources': {'off': {'count': 100000, 'revision': 'old', 'chunks': []}}}
+        raw = self.root / 'raw'
+        off_dir = raw / 'off'
+        off_dir.mkdir(parents=True, exist_ok=True)
+        (off_dir / 'off-manifest.json').write_text(json.dumps({
+            'source': 'off', 'count': 100, 'revision': 'new', 'chunks': []
+        }))
+        res = merge(raw, dist, 'test/repo', previous=prev)
+        self.assertIn('off', res['changedSources'])
+
 
 if __name__ == '__main__':
     unittest.main()
