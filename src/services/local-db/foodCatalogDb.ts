@@ -9,15 +9,20 @@ export interface LocalCatalogRecord {
   per100: Record<string, number>;
 }
 
-export const CATALOG_SOURCE_LABELS: Record<string, string> = {
-  ciqual: "CIQUAL",
-  fsvo: "FSVO",
-  usda: "USDA",
-  tfda: "TFDA",
-  dsld: "DSLD",
-  cnf: "FCÉN",
-  off: "OFF",
+export const SOURCE_ID_MAP: Record<string, number> = {
+  ciqual: 1,
+  fsvo: 2,
+  usda: 3,
+  tfda: 4,
+  dsld: 5,
+  off: 6,
+  cnf: 7,
 };
+
+export const SOURCE_KEY_BY_ID: Record<number, string> = Object.fromEntries(
+  Object.entries(SOURCE_ID_MAP).map(([k, v]) => [v, k])
+);
+
 
 const STOP_WORDS = new Set([
   "de", "des", "du", "le", "la", "les", "un", "une",
@@ -48,20 +53,36 @@ export function stemCatalogToken(word: string): string {
 }
 
 /** Passe 1 : mots significatifs nettoyés et singularisés dans les alias. */
-export function buildCatalogSearch(query: string, limit: number): { sql: string; params: unknown[] } | null {
+export function buildCatalogSearch(
+  query: string,
+  limit: number,
+  country = "FR"
+): { sql: string; params: unknown[] } | null {
   const raw = cleanFoodQuery(query);
   if (!raw) return null;
   const rawTokens = normalizeSearch(raw).split(" ").filter(Boolean);
   const filtered = rawTokens.filter((t) => !STOP_WORDS.has(t));
   const tokens = (filtered.length ? filtered : rawTokens).map(stemCatalogToken).slice(0, 6);
-  const where = tokens.length
-    ? `(${tokens.map(() => "aliases LIKE ?").join(" AND ")}) OR name LIKE ?`
-    : "name LIKE ?";
+  const textWhere = tokens.length
+    ? `(${tokens.map(() => "f.aliases LIKE ?").join(" AND ")}) OR f.name LIKE ?`
+    : "f.name LIKE ?";
+
   return {
-    sql: `SELECT id, source, name, per100_json FROM food_reference_catalog WHERE ${where} ORDER BY length(name) LIMIT ?`,
-    params: [...tokens.map((t) => `%${t}%`), `%${raw}%`, limit],
+    sql: `SELECT f.id, f.source_id, f.name, f.energy_kcal, f.proteins_g, f.carbs_g, f.fat_g, f.fiber_g, f.sodium_mg, f.extra_blob
+          FROM food_reference_catalog f
+          WHERE (${textWhere})
+            AND (
+              f.source_id != 6
+              OR EXISTS (
+                SELECT 1 FROM food_catalog_country c
+                WHERE c.food_id = f.id AND c.country = ?
+              )
+            )
+          ORDER BY length(f.name) LIMIT ?`,
+    params: [...tokens.map((t) => `%${t}%`), `%${raw}%`, country.toUpperCase(), limit],
   };
 }
+
 
 /** Passe de repli : racines des mots pivots (>= 3 lettres, hors mots vides). */
 export function buildFallbackSearch(query: string, limit: number): { sql: string; params: unknown[] } | null {
@@ -85,9 +106,15 @@ export function buildFallbackSearch(query: string, limit: number): { sql: string
 
 interface RawCatalogRow {
   id: string;
-  source: string;
+  source_id: number;
   name: string;
-  per100_json: string;
+  energy_kcal: number;
+  proteins_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number | null;
+  sodium_mg: number | null;
+  extra_blob: string | null;
 }
 
 export async function searchLocalFoodCatalog(query: string, limit = 10): Promise<LocalCatalogRecord[]> {
@@ -141,14 +168,25 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
 
     scored.sort((a, b) => b.score - a.score);
 
-    return scored.slice(0, limit).map(({ row: r }) => ({
-      id: r.id,
-      source: r.source,
-      name: r.name,
-      per100: JSON.parse(r.per100_json || "{}"),
-    }));
-  } catch (err) {
-    console.warn("[FoodCatalogDb] Erreur recherche catalogue :", err);
-    return [];
+    return scored.slice(0, limit).map(({ row: r }) => {
+      let extra: Record<string, number> = {};
+      if (r.extra_blob) {
+        try { extra = JSON.parse(r.extra_blob); } catch {}
+      }
+      return {
+        id: r.id,
+        source: SOURCE_KEY_BY_ID[r.source_id] || "off",
+        name: r.name,
+        per100: {
+          "energy-kcal": r.energy_kcal,
+          proteins: r.proteins_g,
+          carbohydrates: r.carbs_g,
+          fat: r.fat_g,
+          ...(r.fiber_g != null ? { fiber: r.fiber_g } : {}),
+          ...(r.sodium_mg != null ? { sodium: r.sodium_mg } : {}),
+          ...extra,
+        },
+      };
+    });
   }
 }
