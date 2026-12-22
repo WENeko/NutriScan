@@ -17,14 +17,60 @@ export interface NormalizedCatalogItem {
 
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
 
+let schemaMigrationDone = false;
+
 /**
- * Insère un lot d'aliments normalisés dans la table compacte et met à jour la liaison pays.
+ * Migration automatique : recrée la table compacte si l'ancien schéma sans source_id est détecté.
+ */
+export async function ensureCompactCatalogSchema(): Promise<void> {
+  if (schemaMigrationDone) return;
+  try {
+    const columns = await queryLocalRows<{ name: string }>("PRAGMA table_info(food_reference_catalog)");
+    const hasSourceId = columns.some((c) => c.name === "source_id");
+    if (columns.length > 0 && !hasSourceId) {
+      await executeLocalSql("DROP TABLE IF EXISTS food_reference_catalog");
+      await executeLocalSql("DROP TABLE IF EXISTS food_catalog_country");
+      await executeLocalSql(`
+        CREATE TABLE IF NOT EXISTS food_reference_catalog (
+          id TEXT PRIMARY KEY,
+          source_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          aliases TEXT,
+          energy_kcal REAL NOT NULL DEFAULT 0,
+          proteins_g REAL NOT NULL DEFAULT 0,
+          carbs_g REAL NOT NULL DEFAULT 0,
+          fat_g REAL NOT NULL DEFAULT 0,
+          fiber_g REAL,
+          sodium_mg REAL,
+          extra_blob TEXT
+        ) WITHOUT ROWID;
+      `);
+      await executeLocalSql(`
+        CREATE TABLE IF NOT EXISTS food_catalog_country (
+          food_id TEXT NOT NULL,
+          country TEXT NOT NULL,
+          PRIMARY KEY (country, food_id)
+        ) WITHOUT ROWID;
+      `);
+      await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);");
+      await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source_id);");
+      await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_country_food_id ON food_catalog_country(food_id);");
+    }
+  } catch (e) {
+    console.warn("ensureCompactCatalogSchema", e);
+  }
+  schemaMigrationDone = true;
+}
+
+/**
+ * Insère un lot d'aliments normalisés dans la table compacte et gère les pays multiples.
  */
 export async function insertCatalogBatch(
   items: NormalizedCatalogItem[],
-  country?: string
+  country?: string | string[]
 ): Promise<void> {
   if (items.length === 0) return;
+  await ensureCompactCatalogSchema();
 
   const placeholders = items.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
   const sql = `
@@ -46,7 +92,6 @@ export async function insertCatalogBatch(
     const p = item.per100 || item.perServing || {};
     const sourceId = SOURCE_ID_MAP[item.source] || 6;
 
-    // Micros et données secondaires isolées dans extra_blob
     const extra: Record<string, number> = {};
     for (const [k, v] of Object.entries(p)) {
       if (!["energy-kcal", "proteins", "carbohydrates", "fat", "fiber", "sodium"].includes(k) && v != null) {
@@ -68,21 +113,33 @@ export async function insertCatalogBatch(
       Object.keys(extra).length > 0 ? JSON.stringify(extra) : null
     );
 
-    const targetCountry = (country || item.country || (item.source === "off" ? "FR" : "")).toUpperCase();
-    if (targetCountry) {
-      countryLinks.push([item.id, targetCountry]);
+    const rawCountries: string[] = Array.isArray(country)
+      ? country
+      : country
+      ? [country]
+      : item.country
+      ? [item.country]
+      : item.source === "off"
+      ? ["FR"]
+      : [];
+
+    for (const c of rawCountries) {
+      const trimmed = c?.trim().toUpperCase();
+      if (trimmed) {
+        countryLinks.push([item.id, trimmed]);
+      }
     }
   }
 
   await executeLocalSql(sql, params);
 
-  // Ingestion des liaisons pays pour Open Food Facts
   if (countryLinks.length > 0) {
     const countryPlaceholders = countryLinks.map(() => "(?, ?)").join(", ");
     const countrySql = `INSERT OR IGNORE INTO food_catalog_country (food_id, country) VALUES ${countryPlaceholders}`;
     await executeLocalSql(countrySql, countryLinks.flat());
   }
 }
+
 
 const GITHUB_REPO = "WENeko/NutriScan";
 const CATALOG_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/catalogs-dist`;
@@ -147,7 +204,7 @@ async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogIte
 export async function syncCatalogSources(
   sourcesToSync?: string[],
   onProgress?: IngestProgressCallback,
-  country = "FR"
+  country: string | string[] = "FR"
 ): Promise<number> {
   const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
@@ -245,6 +302,7 @@ export interface CatalogStorageStats {
  * Compte le nombre d'aliments et estime l'espace disque réel (en octets) par source.
  */
 export async function getLocalCatalogStats(): Promise<Record<string, CatalogStorageStats>> {
+  await ensureCompactCatalogSchema();
   try {
     const rows = await queryLocalRows<{ source_id: number; count: number; bytes: number }>(`
       SELECT 
