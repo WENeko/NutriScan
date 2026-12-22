@@ -1,5 +1,5 @@
-import React from "react";
-import { Database, RefreshCw, Download, CheckCircle2, AlertCircle } from "lucide-react";
+import React, { useState } from "react";
+import { Database, RefreshCw, Download, CheckCircle2, AlertCircle, Trash2, Globe, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCatalogSync } from "@/hooks/useCatalogSync";
@@ -17,25 +17,51 @@ const SOURCES: CatalogSourceDef[] = [
   { key: "fsvo", name: "FSVO / OSAV", region: "Suisse", description: "Base suisse des valeurs nutritives" },
   { key: "usda", name: "USDA FoodData", region: "États-Unis", description: "Fiches de référence Foundation & SR Legacy" },
   { key: "tfda", name: "TFDA", region: "Taïwan", description: "Base nutritionnelle officielle de Taïwan" },
-  { key: "off", name: "Open Food Facts", region: "Global", description: "Aliments génériques vérifiés" },
+  { key: "off", name: "Open Food Facts", region: "Multi-pays", description: "Aliments vérifiés avec sélection par pays" },
   { key: "dsld", name: "NIH DSLD", region: "États-Unis", description: "Compléments alimentaires (~214k étiquettes)", isSupplement: true },
 ];
+
+const AVAILABLE_COUNTRIES = [
+  { code: "FR", label: "France" },
+  { code: "BE", label: "Belgique" },
+  { code: "CH", label: "Suisse" },
+  { code: "CA", label: "Canada" },
+  { code: "LU", label: "Luxembourg" },
+  { code: "US", label: "États-Unis" },
+  { code: "DE", label: "Allemagne" },
+  { code: "ES", label: "Espagne" },
+  { code: "IT", label: "Italie" },
+  { code: "GB", label: "Royaume-Uni" },
+];
+
+function formatMegaBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 Mo";
+  const mb = bytes / (1024 * 1024);
+  return mb < 0.1 ? "< 0,1 Mo" : `${mb.toFixed(1).replace(".", ",")} Mo`;
+}
 
 export const CatalogSyncCard: React.FC = () => {
   const {
     manifest,
+    storageStats,
     localCounts,
+    installedCountries,
     totalCatalogCount,
+    totalSizeBytes,
     syncingSource,
     progress,
     error,
     syncSingleSource,
+    deleteSource,
+    deleteCountry,
     refreshData,
   } = useCatalogSync();
 
+  const [selectedOffCountry, setSelectedOffCountry] = useState("FR");
+
   return (
     <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm space-y-4">
-      {/* En-tête global */}
+      {/* En-tête global avec compte et poids total */}
       <div className="flex items-center justify-between pb-3 border-b border-border/40">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -43,9 +69,14 @@ export const CatalogSyncCard: React.FC = () => {
           </div>
           <div>
             <h4 className="text-sm font-semibold text-foreground">Bases nutritionnelles officielles</h4>
-            <p className="text-xs text-muted-foreground">
-              {totalCatalogCount.toLocaleString("fr-FR")} fiches actives en local
-            </p>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
+              <span>{totalCatalogCount.toLocaleString("fr-FR")} fiches actives</span>
+              <span>•</span>
+              <span className="flex items-center gap-1 font-medium text-foreground">
+                <HardDrive className="h-3 w-3 text-muted-foreground" />
+                {formatMegaBytes(totalSizeBytes)}
+              </span>
+            </div>
           </div>
         </div>
         <Button
@@ -67,33 +98,28 @@ export const CatalogSyncCard: React.FC = () => {
         </div>
       )}
 
-      {/* Liste des catalogues, ligne par ligne */}
+      {/* Liste des catalogues */}
       <div className="divide-y divide-border/30">
         {SOURCES.map((source) => {
-          const localCount = localCounts[source.key] ?? 0;
+          const stats = storageStats[source.key] || { count: 0, sizeBytes: 0 };
+          const localCount = stats.count;
           const remoteMeta = manifest?.sources?.[source.key];
           const isSyncingThis = syncingSource === source.key;
 
           const storedRev = localStorage.getItem(`nutriscan_catalog_rev_${source.key}`);
-          const storedDate = localStorage.getItem(`nutriscan_catalog_date_${source.key}`);
-
-          const remoteDateRaw = remoteMeta?.checkedAt || manifest?.generatedAt;
-          const pubDate = remoteDateRaw
-            ? new Date(remoteDateRaw).toLocaleDateString("fr-FR", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })
-            : null;
-
           const hasUpdate =
             localCount > 0 &&
             remoteMeta?.revision &&
             storedRev &&
             storedRev !== remoteMeta.revision;
 
+          const isOff = source.key === "off";
+
           return (
-            <div key={source.key} className={hasUpdate ? "my-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-1.5" : "py-2.5 first:pt-0 last:pb-0 space-y-1.5"}>
+            <div
+              key={source.key}
+              className={hasUpdate ? "my-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-2" : "py-2.5 first:pt-0 last:pb-0 space-y-2"}
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -104,7 +130,7 @@ export const CatalogSyncCard: React.FC = () => {
                       {source.region}
                     </Badge>
                     {hasUpdate && (
-                      <Badge className="text-[10px] px-1.5 py-0 h-4 border-transparent bg-amber-500 text-white hover:bg-amber-500">
+                      <Badge className="text-[10px] px-1.5 py-0 h-4 border-transparent bg-amber-500 text-white">
                         Mise à jour disponible
                       </Badge>
                     )}
@@ -117,56 +143,108 @@ export const CatalogSyncCard: React.FC = () => {
 
                   <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
                     {localCount > 0 ? (
-                      <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                        <CheckCircle2 className="h-3 w-3" />
-                        {localCount.toLocaleString("fr-FR")} aliments
-                      </span>
+                      <>
+                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {localCount.toLocaleString("fr-FR")} aliments
+                        </span>
+                        <span>•</span>
+                        <span className="font-medium text-foreground">{formatMegaBytes(stats.sizeBytes)}</span>
+                      </>
                     ) : (
                       <span>Non installé</span>
                     )}
-
-                    {pubDate && (
-                      <>
-                        <span>•</span>
-                        <span>Édition du {pubDate}</span>
-                      </>
-                    )}
-
                   </div>
                 </div>
 
-                <Button
-                  variant={localCount > 0 && !hasUpdate ? "ghost" : "outline"}
-                  size="sm"
-                  onClick={() => void syncSingleSource(source.key)}
-                  disabled={!!syncingSource}
-                  className={`h-7 text-xs px-2.5 gap-1.5 shrink-0 ${hasUpdate ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600 hover:text-white" : ""}`}
-                >
-                  {isSyncingThis ? (
-                    <>
-                      <RefreshCw className="h-3 w-3 animate-spin" />
-                      <span>Chargement</span>
-                    </>
-                  ) : localCount === 0 ? (
-                    <>
-                      <Download className="h-3 w-3" />
-                      <span>Télécharger</span>
-                    </>
-                  ) : hasUpdate ? (
-                    <>
-                      <RefreshCw className="h-3 w-3" />
-                      <span>Mettre à jour</span>
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-3 w-3 text-muted-foreground" />
-                      <span>Réinstaller</span>
-                    </>
+                <div className="flex items-center gap-1 shrink-0">
+                  {/* Bouton de suppression individuelle */}
+                  {localCount > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void deleteSource(source.key)}
+                      disabled={!!syncingSource}
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                      title={`Supprimer ${source.name} de la base locale`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   )}
-                </Button>
+
+                  {/* Bouton Télécharger / Mettre à jour */}
+                  <Button
+                    variant={localCount > 0 && !hasUpdate ? "ghost" : "outline"}
+                    size="sm"
+                    onClick={() => void syncSingleSource(source.key, isOff ? selectedOffCountry : "FR")}
+                    disabled={!!syncingSource}
+                    className={`h-7 text-xs px-2.5 gap-1.5 shrink-0 ${hasUpdate ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600" : ""}`}
+                  >
+                    {isSyncingThis ? (
+                      <>
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                        <span>Chargement</span>
+                      </>
+                    ) : localCount === 0 ? (
+                      <>
+                        <Download className="h-3 w-3" />
+                        <span>Télécharger</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-3 w-3 text-muted-foreground" />
+                        <span>Actualiser</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
 
-              {/* Barre de progression pour la source active */}
+              {/* Sélecteur de pays spécifique pour Open Food Facts */}
+              {isOff && (
+                <div className="rounded-md bg-muted/40 p-2 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                      <Globe className="h-3 w-3" /> Pays cible pour OFF :
+                    </span>
+                    <select
+                      value={selectedOffCountry}
+                      onChange={(e) => setSelectedOffCountry(e.target.value)}
+                      className="h-6 rounded border border-border bg-background px-2 text-[11px] text-foreground"
+                    >
+                      {AVAILABLE_COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label} ({c.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {installedCountries.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                      <span className="text-[10px] text-muted-foreground">Installés :</span>
+                      {installedCountries.map((code) => (
+                        <span
+                          key={code}
+                          className="inline-flex items-center gap-1 rounded bg-background border border-border px-1.5 py-0.5 text-[10px] font-medium"
+                        >
+                          {code}
+                          <button
+                            type="button"
+                            onClick={() => void deleteCountry(code)}
+                            className="text-muted-foreground hover:text-destructive"
+                            title={`Supprimer les fiches de ${code}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Barre de progression */}
               {isSyncingThis && progress && (
                 <div className="space-y-1 pt-1">
                   <div className="flex justify-between text-[10px] text-muted-foreground">
