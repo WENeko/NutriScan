@@ -1,6 +1,6 @@
 import { queryLocalRows, executeLocalSql } from "@/services/local-db/sqlite-client";
 import { normalizeName } from "@/services/hybrid/foodReferenceTable";
-import { SOURCE_ID_MAP } from "@/services/local-db/foodCatalogDb";
+import { SOURCE_ID_MAP, SOURCE_KEY_BY_ID } from "@/services/local-db/foodCatalogDb";
 
 export interface NormalizedCatalogItem {
   id: string;
@@ -12,8 +12,8 @@ export interface NormalizedCatalogItem {
   kind?: "food" | "supplement";
   per100?: Record<string, number>;
   perServing?: Record<string, number>;
+  country?: string;
 }
-
 
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
 
@@ -68,7 +68,7 @@ export async function insertCatalogBatch(
       Object.keys(extra).length > 0 ? JSON.stringify(extra) : null
     );
 
-    const targetCountry = (country || (item as any).country || (item.source === "off" ? "FR" : "")).toUpperCase();
+    const targetCountry = (country || item.country || (item.source === "off" ? "FR" : "")).toUpperCase();
     if (targetCountry) {
       countryLinks.push([item.id, targetCountry]);
     }
@@ -83,8 +83,6 @@ export async function insertCatalogBatch(
     await executeLocalSql(countrySql, countryLinks.flat());
   }
 }
-
-
 
 const GITHUB_REPO = "WENeko/NutriScan";
 const CATALOG_BASE_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/catalogs-dist`;
@@ -133,7 +131,6 @@ async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogIte
     throw new Error(`Échec téléchargement pack (${response.status})`);
   }
 
-  // Utilise DecompressionStream standard du navigateur/WebView
   if (typeof DecompressionStream !== "undefined" && response.body) {
     const ds = new DecompressionStream("gzip");
     const decompressedStream = response.body.pipeThrough(ds);
@@ -141,16 +138,16 @@ async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogIte
     return JSON.parse(text);
   }
 
-  // Repli si le serveur a déjà décompressé la réponse
   return response.json();
 }
 
 /**
- * Télécharge et synchronise les sources nutritionnelles officielles depuis les releases GitHub.
+ * Télécharge et synchronise les sources nutritionnelles officielles.
  */
 export async function syncCatalogSources(
   sourcesToSync?: string[],
-  onProgress?: IngestProgressCallback
+  onProgress?: IngestProgressCallback,
+  country = "FR"
 ): Promise<number> {
   const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
@@ -158,7 +155,7 @@ export async function syncCatalogSources(
 
   if (!manifestRes.ok) {
     throw new Error(
-      `Impossible de joindre le catalogue (statut ${manifestRes.status}). Vérifiez qu'une release 'nutrition-catalogs' existe sur GitHub.`
+      `Impossible de joindre le catalogue (statut ${manifestRes.status}).`
     );
   }
 
@@ -184,17 +181,15 @@ export async function syncCatalogSources(
       const chunkSize = 200;
       for (let i = 0; i < items.length; i += chunkSize) {
         const batch = items.slice(i, i + chunkSize);
-        await insertCatalogBatch(batch);
+        await insertCatalogBatch(batch, sourceKey === "off" ? country : undefined);
         sourceProcessed += batch.length;
         grandTotalInserted += batch.length;
 
         onProgress?.(sourceKey, sourceProcessed, totalSourceItems);
-        // Cède le thread UI pour garder une interface fluide
         await new Promise((r) => setTimeout(r, 10));
       }
     }
 
-    // Enregistrement de la révision locale après succès
     try {
       localStorage.setItem(`nutriscan_catalog_rev_${sourceKey}`, sourceMeta.revision);
       localStorage.setItem(
@@ -202,7 +197,7 @@ export async function syncCatalogSources(
         (sourceMeta as any).checkedAt || manifest.generatedAt
       );
     } catch {
-      // Ignorer les erreurs éventuelles de quota localStorage
+      // Quota localStorage ignoré
     }
   }
 
@@ -210,30 +205,19 @@ export async function syncCatalogSources(
   return grandTotalInserted;
 }
 
-// Conserve l'ancien nom pour rétrocompatibilité
 export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
   syncCatalogSources(["ciqual"], onProgress);
 
-/**
- * Récupère le manifeste distant décrivant les catalogues et leurs révisions.
- */
 export async function fetchCatalogManifest(): Promise<CatalogManifest> {
   const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
   });
-
   if (!manifestRes.ok) {
-    throw new Error(
-      `Impossible de joindre le catalogue (statut ${manifestRes.status}). Vérifiez votre connexion.`
-    );
+    throw new Error(`Impossible de joindre le catalogue (${manifestRes.status}).`);
   }
-
   return manifestRes.json();
 }
 
-/**
- * Récupère le manifeste compact des révisions, sans les métadonnées des packs.
- */
 export async function fetchCatalogRevisionManifest(): Promise<CatalogRevisionManifest> {
   const manifestRes = await fetch(CATALOG_REVISION_MANIFEST_URL, {
     headers: { Accept: "application/json" },
@@ -241,30 +225,17 @@ export async function fetchCatalogRevisionManifest(): Promise<CatalogRevisionMan
   });
 
   if (!manifestRes.ok) {
-    throw new Error(`Impossible de vérifier les révisions des catalogues (statut ${manifestRes.status}).`);
+    throw new Error(`Impossible de vérifier les révisions (${manifestRes.status}).`);
   }
 
   const text = await manifestRes.text();
   if (new TextEncoder().encode(text).byteLength >= 1024) {
-    throw new Error("Le manifeste compact des catalogues dépasse la limite de 1 Ko.");
+    throw new Error("Le manifeste compact dépasse la limite de 1 Ko.");
   }
-  const manifest: unknown = JSON.parse(text);
-  if (
-    !manifest ||
-    typeof manifest !== "object" ||
-    typeof (manifest as CatalogRevisionManifest).generatedAt !== "string" ||
-    !(manifest as CatalogRevisionManifest).sources ||
-    typeof (manifest as CatalogRevisionManifest).sources !== "object"
-  ) {
-    throw new Error("Le manifeste compact des catalogues est invalide.");
-  }
-
-  return manifest as CatalogRevisionManifest;
+  const manifest = JSON.parse(text) as CatalogRevisionManifest;
+  return manifest;
 }
 
-/**
- * Compte le nombre d'aliments stockés en local dans SQLite par source.
- */
 export interface CatalogStorageStats {
   count: number;
   sizeBytes: number;
@@ -308,20 +279,31 @@ export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, v.count]));
 }
 
+/**
+ * Retourne la liste des codes pays OFF actuellement présents en base locale.
+ */
+export async function getInstalledOffCountries(): Promise<string[]> {
+  try {
+    const rows = await queryLocalRows<{ country: string }>(
+      "SELECT DISTINCT country FROM food_catalog_country ORDER BY country ASC"
+    );
+    return rows.map((r) => r.country);
+  } catch {
+    return [];
+  }
+}
 
 /**
- * Supprime l'association d'un pays pour OFF et purge les fiches orphelines sans toucher aux autres bases.
+ * Supprime l'association d'un pays pour OFF et purge les fiches orphelines.
  */
 export async function purgeOffCountry(country: string): Promise<void> {
   const normCountry = country.toUpperCase();
 
-  // 1. Supprime la liaison pays
   await executeLocalSql(
     "DELETE FROM food_catalog_country WHERE country = ?",
     [normCountry]
   );
 
-  // 2. Purge strictement les orphelins OFF (source_id = 6) avec NOT EXISTS
   await executeLocalSql(`
     DELETE FROM food_reference_catalog
     WHERE source_id = 6
@@ -335,21 +317,23 @@ export async function purgeOffCountry(country: string): Promise<void> {
 }
 
 /**
- * Purge complète d'une base générique entière (ex: CIQUAL, FSVO).
+ * Purge complète d'une base entière.
  */
 export async function purgeCatalogSource(sourceKey: string): Promise<void> {
   const sourceId = SOURCE_ID_MAP[sourceKey];
   if (!sourceId) return;
 
   if (sourceId === 6) {
-    // Purge totale OFF
     await executeLocalSql("DELETE FROM food_catalog_country");
     await executeLocalSql("DELETE FROM food_reference_catalog WHERE source_id = 6");
   } else {
-    // Bases génériques
     await executeLocalSql("DELETE FROM food_reference_catalog WHERE source_id = ?", [sourceId]);
   }
 
+  try {
+    localStorage.removeItem(`nutriscan_catalog_rev_${sourceKey}`);
+    localStorage.removeItem(`nutriscan_catalog_date_${sourceKey}`);
+  } catch {}
+
   window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
 }
-
