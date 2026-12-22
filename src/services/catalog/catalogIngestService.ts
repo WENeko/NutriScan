@@ -18,38 +18,72 @@ export interface NormalizedCatalogItem {
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
 
 /**
- * Insère un lot d'aliments normalisés dans SQLite de manière transactionnelle.
+ * Insère un lot d'aliments normalisés dans la table compacte et met à jour la liaison pays.
  */
-export async function insertCatalogBatch(items: NormalizedCatalogItem[]): Promise<void> {
+export async function insertCatalogBatch(
+  items: NormalizedCatalogItem[],
+  country?: string
+): Promise<void> {
   if (items.length === 0) return;
 
-  const valuesPlaceholders = items.map(() => "(?, ?, ?, ?, ?)").join(", ");
+  const placeholders = items.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
   const sql = `
-    INSERT OR REPLACE INTO food_reference_catalog (id, source, name, aliases, per100_json)
-    VALUES ${valuesPlaceholders}
+    INSERT OR REPLACE INTO food_reference_catalog (
+      id, source_id, name, aliases, energy_kcal, proteins_g, carbs_g, fat_g, fiber_g, sodium_mg, extra_blob
+    )
+    VALUES ${placeholders}
   `;
 
-  const params: any[] = [];
+  const params: unknown[] = [];
+  const countryLinks: [string, string][] = [];
+
   for (const item of items) {
     const aliasStr = [item.name, ...(item.aliases || []), item.brand]
       .filter(Boolean)
       .map(normalizeName)
       .join(" ");
 
-    const nutrientValues = item.per100 || item.perServing || {};
+    const p = item.per100 || item.perServing || {};
+    const sourceId = SOURCE_ID_MAP[item.source] || 6;
+
+    // Micros et données secondaires isolées dans extra_blob
+    const extra: Record<string, number> = {};
+    for (const [k, v] of Object.entries(p)) {
+      if (!["energy-kcal", "proteins", "carbohydrates", "fat", "fiber", "sodium"].includes(k) && v != null) {
+        extra[k] = v;
+      }
+    }
 
     params.push(
       item.id,
-      item.source,
+      sourceId,
       item.name,
-      aliasStr,
-      JSON.stringify(nutrientValues)
+      aliasStr || null,
+      p["energy-kcal"] ?? 0,
+      p.proteins ?? 0,
+      p.carbohydrates ?? 0,
+      p.fat ?? 0,
+      p.fiber ?? null,
+      p.sodium ?? null,
+      Object.keys(extra).length > 0 ? JSON.stringify(extra) : null
     );
+
+    const targetCountry = (country || (item as any).country || (item.source === "off" ? "FR" : "")).toUpperCase();
+    if (targetCountry) {
+      countryLinks.push([item.id, targetCountry]);
+    }
   }
 
-
   await executeLocalSql(sql, params);
+
+  // Ingestion des liaisons pays pour Open Food Facts
+  if (countryLinks.length > 0) {
+    const countryPlaceholders = countryLinks.map(() => "(?, ?)").join(", ");
+    const countrySql = `INSERT OR IGNORE INTO food_catalog_country (food_id, country) VALUES ${countryPlaceholders}`;
+    await executeLocalSql(countrySql, countryLinks.flat());
+  }
 }
+
 
 
 const GITHUB_REPO = "WENeko/NutriScan";
@@ -231,20 +265,49 @@ export async function fetchCatalogRevisionManifest(): Promise<CatalogRevisionMan
 /**
  * Compte le nombre d'aliments stockés en local dans SQLite par source.
  */
-export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
+export interface CatalogStorageStats {
+  count: number;
+  sizeBytes: number;
+}
+
+/**
+ * Compte le nombre d'aliments et estime l'espace disque réel (en octets) par source.
+ */
+export async function getLocalCatalogStats(): Promise<Record<string, CatalogStorageStats>> {
   try {
-    const rows = await queryLocalRows<{ source: string; count: number }>(
-      "SELECT source, COUNT(*) as count FROM food_reference_catalog GROUP BY source"
-    );
-    const counts: Record<string, number> = {};
+    const rows = await queryLocalRows<{ source_id: number; count: number; bytes: number }>(`
+      SELECT 
+        source_id,
+        COUNT(*) as count,
+        SUM(
+          LENGTH(id) + LENGTH(name) + COALESCE(LENGTH(aliases), 0) + 
+          40 + COALESCE(LENGTH(extra_blob), 0)
+        ) as bytes
+      FROM food_reference_catalog
+      GROUP BY source_id
+    `);
+
+    const stats: Record<string, CatalogStorageStats> = {};
     for (const r of rows) {
-      counts[r.source] = r.count;
+      const key = SOURCE_KEY_BY_ID[r.source_id];
+      if (key) {
+        stats[key] = {
+          count: r.count,
+          sizeBytes: r.bytes || 0,
+        };
+      }
     }
-    return counts;
+    return stats;
   } catch {
     return {};
   }
 }
+
+export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
+  const stats = await getLocalCatalogStats();
+  return Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, v.count]));
+}
+
 
 /**
  * Supprime l'association d'un pays pour OFF et purge les fiches orphelines sans toucher aux autres bases.
