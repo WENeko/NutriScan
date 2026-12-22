@@ -38,7 +38,7 @@ export function useCatalogSync() {
     }
   }, []);
 
-  const syncSingleSource = async (sourceKey: string, country = "FR") => {
+  const syncSingleSource = async (sourceKey: string, country: string | string[] = "FR") => {
     if (syncingSource) return;
     setSyncingSource(sourceKey);
     setError(null);
