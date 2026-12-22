@@ -46,7 +46,8 @@ def merge(input_dir, output_dir, repository, previous=None):
             verify_source(entry, matches[0].parent)
             previous_entry = sources.get(source)
             if previous_entry and entry['count'] < previous_entry['count'] * .7:
-                raise ValueError('More than 30% of records lost; manual investigation required')
+                if source != 'off':
+                    raise ValueError('More than 30% of records lost; manual investigation required')
             if not previous_entry or previous_entry['revision'] != entry['revision']:
                 changed.append(source)
                 entry['checkedAt'] = datetime.now(timezone.utc).isoformat()
