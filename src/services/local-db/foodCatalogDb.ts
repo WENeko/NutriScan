@@ -23,6 +23,15 @@ export const SOURCE_KEY_BY_ID: Record<number, string> = Object.fromEntries(
   Object.entries(SOURCE_ID_MAP).map(([k, v]) => [v, k])
 );
 
+export const CATALOG_SOURCE_LABELS: Record<string, string> = {
+  ciqual: "CIQUAL",
+  fsvo: "FSVO",
+  usda: "USDA",
+  tfda: "TFDA",
+  dsld: "DSLD",
+  cnf: "FCÉN",
+  off: "OFF",
+};
 
 const STOP_WORDS = new Set([
   "de", "des", "du", "le", "la", "les", "un", "une",
@@ -83,7 +92,6 @@ export function buildCatalogSearch(
   };
 }
 
-
 /** Passe de repli : racines des mots pivots (>= 3 lettres, hors mots vides). */
 export function buildFallbackSearch(
   query: string,
@@ -131,22 +139,16 @@ interface RawCatalogRow {
   extra_blob: string | null;
 }
 
-export const CATALOG_SOURCE_LABELS: Record<string, string> = {
-  ciqual: "CIQUAL",
-  fsvo: "FSVO",
-  usda: "USDA",
-  tfda: "TFDA",
-  dsld: "DSLD",
-  cnf: "FCÉN",
-  off: "OFF",
-};
-
-export async function searchLocalFoodCatalog(query: string, limit = 10): Promise<LocalCatalogRecord[]> {
+export async function searchLocalFoodCatalog(
+  query: string,
+  limit = 10,
+  country = "FR"
+): Promise<LocalCatalogRecord[]> {
   const cleanQuery = cleanFoodQuery(query);
   if (!cleanQuery) return [];
 
   const candidateLimit = Math.max(limit * 4, 30);
-  const search = buildCatalogSearch(cleanQuery, candidateLimit);
+  const search = buildCatalogSearch(cleanQuery, candidateLimit, country);
   if (!search) return [];
 
   try {
@@ -161,7 +163,7 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
     // 2. Si peu de résultats, recherche sur l'aliment principal (ex: "Pommes de terre sautées")
     const primaryFood = extractPrimaryFood(cleanQuery);
     if (rowsMap.size < limit && primaryFood && primaryFood !== cleanQuery) {
-      const primarySearch = buildCatalogSearch(primaryFood, candidateLimit);
+      const primarySearch = buildCatalogSearch(primaryFood, candidateLimit, country);
       if (primarySearch) {
         const extraRows = await queryLocalRows<RawCatalogRow>(primarySearch.sql, primarySearch.params);
         for (const r of extraRows) {
@@ -172,7 +174,7 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
 
     // 3. Repli tolérant sur les racines (sans mots vides)
     if (rowsMap.size < limit) {
-      const fallback = buildFallbackSearch(primaryFood || cleanQuery, candidateLimit);
+      const fallback = buildFallbackSearch(primaryFood || cleanQuery, candidateLimit, country);
       if (fallback) {
         const fallbackRows = await queryLocalRows<RawCatalogRow>(fallback.sql, fallback.params);
         for (const r of fallbackRows) {
@@ -187,7 +189,10 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
     const candidates = Array.from(rowsMap.values());
     const scored = candidates.map((c) => ({
       row: c,
-      score: scoreCatalogMatch(cleanQuery, c),
+      score: scoreCatalogMatch(cleanQuery, {
+        name: c.name,
+        source: SOURCE_KEY_BY_ID[c.source_id] || "off",
+      }),
     }));
 
     scored.sort((a, b) => b.score - a.score);
@@ -195,7 +200,9 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
     return scored.slice(0, limit).map(({ row: r }) => {
       let extra: Record<string, number> = {};
       if (r.extra_blob) {
-        try { extra = JSON.parse(r.extra_blob); } catch {}
+        try {
+          extra = JSON.parse(r.extra_blob);
+        } catch {}
       }
       return {
         id: r.id,
@@ -216,5 +223,4 @@ export async function searchLocalFoodCatalog(query: string, limit = 10): Promise
     console.warn("[FoodCatalogDb] Erreur recherche catalogue :", err);
     return [];
   }
-}
 }
