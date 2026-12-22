@@ -224,13 +224,26 @@ CREATE TABLE IF NOT EXISTS local_media (
 
 CREATE TABLE IF NOT EXISTS food_reference_catalog (
   id TEXT PRIMARY KEY,
-  source TEXT NOT NULL,
+  source_id INTEGER NOT NULL,
   name TEXT NOT NULL,
   aliases TEXT,
-  per100_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);
-CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source);
+  energy_kcal REAL NOT NULL DEFAULT 0,
+  proteins_g REAL NOT NULL DEFAULT 0,
+  carbs_g REAL NOT NULL DEFAULT 0,
+  fat_g REAL NOT NULL DEFAULT 0,
+  fiber_g REAL,
+  sodium_mg REAL,
+  extra_blob TEXT
+) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS food_catalog_country (
+  food_id TEXT NOT NULL,
+  country TEXT NOT NULL,
+  PRIMARY KEY (country, food_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);
+CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source_id);
+CREATE INDEX IF NOT EXISTS idx_food_country_food_id ON food_catalog_country(food_id);
 
 `;
