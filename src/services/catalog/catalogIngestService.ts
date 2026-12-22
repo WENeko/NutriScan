@@ -244,3 +244,48 @@ export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
     return {};
   }
 }
+
+/**
+ * Supprime l'association d'un pays pour OFF et purge les fiches orphelines sans toucher aux autres bases.
+ */
+export async function purgeOffCountry(country: string): Promise<void> {
+  const normCountry = country.toUpperCase();
+
+  // 1. Supprime la liaison pays
+  await executeLocalSql(
+    "DELETE FROM food_catalog_country WHERE country = ?",
+    [normCountry]
+  );
+
+  // 2. Purge strictement les orphelins OFF (source_id = 6) avec NOT EXISTS
+  await executeLocalSql(`
+    DELETE FROM food_reference_catalog
+    WHERE source_id = 6
+      AND NOT EXISTS (
+        SELECT 1 FROM food_catalog_country c
+        WHERE c.food_id = food_reference_catalog.id
+      )
+  `);
+
+  window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
+}
+
+/**
+ * Purge complète d'une base générique entière (ex: CIQUAL, FSVO).
+ */
+export async function purgeCatalogSource(sourceKey: string): Promise<void> {
+  const sourceId = SOURCE_ID_MAP[sourceKey];
+  if (!sourceId) return;
+
+  if (sourceId === 6) {
+    // Purge totale OFF
+    await executeLocalSql("DELETE FROM food_catalog_country");
+    await executeLocalSql("DELETE FROM food_reference_catalog WHERE source_id = 6");
+  } else {
+    // Bases génériques
+    await executeLocalSql("DELETE FROM food_reference_catalog WHERE source_id = ?", [sourceId]);
+  }
+
+  window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
+}
+
