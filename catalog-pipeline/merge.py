@@ -74,8 +74,8 @@ def merge(input_dir, output_dir, repository, previous=None):
         'generatedAt': manifest['generatedAt'],
         'sources': {
             source: {
-                'revision': entry['revision'],
-                'checkedAt': entry['checkedAt'],
+                'revision': entry.get('revision', ''),
+                'checkedAt': entry.get('checkedAt') or datetime.now(timezone.utc).isoformat(),
             }
             for source, entry in sorted(sources.items())
         },
