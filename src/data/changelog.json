@@ -1,6 +1,11 @@
 {
   "changes": [
     {
+      "id": "2026-12-23-off-country-update-check",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["L’alerte de mise à jour des catalogues sur l’accueil ne se déclenche que si vos pays Open Food Facts installés ont réellement évolué, évitant les fausses alertes."] }]
+    },
+    
+    {
       "id": "2026-12-23-preserve-catalogs-on-restart",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["La vérification des catalogues au démarrage ne supprime plus les tables existantes. Les erreurs de lecture sont signalées au lieu d’afficher des catalogues vides."] }]
     },
