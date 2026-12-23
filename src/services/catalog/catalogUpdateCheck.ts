@@ -32,11 +32,25 @@ export function getOutdatedCatalogSources(
   return Object.entries(manifest.sources)
     .filter(([source, remote]) => {
       if (!remote || typeof remote.revision !== "string") return false;
+
+      // Pour Open Food Facts : vérifier uniquement les révisions des pays réellement installés
+      if (source === "off" && Array.isArray(remote.countries) && remote.countries.length > 0) {
+        const installed = remote.countries.filter((c) =>
+          Boolean(storage.getItem(`nutriscan_catalog_rev_off_${c.code}`))
+        );
+        if (installed.length > 0) {
+          return installed.some(
+            (c) => storage.getItem(`nutriscan_catalog_rev_off_${c.code}`) !== c.revision
+          );
+        }
+      }
+
       const localRevision = storage.getItem(`nutriscan_catalog_rev_${source}`);
       return !!localRevision && localRevision !== remote.revision;
     })
     .map(([source]) => source);
 }
+
 
 function readCachedManifest(): CatalogRevisionManifest | null {
   try {
