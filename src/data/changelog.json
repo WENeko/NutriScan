@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-23-preserve-catalogs-on-restart",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["La vérification des catalogues au démarrage ne supprime plus les tables existantes. Les erreurs de lecture sont signalées au lieu d’afficher des catalogues vides."] }]
+    },
+    {
       "id": "2026-12-23-resilient-country-catalog-sync",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["L’ajout d’un pays Open Food Facts ne retélécharge plus les pays déjà à jour.", "Les téléchargements reprennent au dernier morceau terminé après une interruption, avec nouvelles tentatives automatiques et maintien de l’écran actif lorsque l’appareil le permet."] }]
     },

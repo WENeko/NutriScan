@@ -18,19 +18,21 @@ export interface NormalizedCatalogItem {
 
 export type IngestProgressCallback = (source: string, current: number, total: number) => void;
 
-let schemaMigrationDone = false;
+let schemaInitialization: Promise<void> | undefined;
 
 /**
- * Migration automatique : recrée la table compacte si l'ancien schéma sans source_id est détecté.
+ * Initialisation non destructive : le schéma SQLite persiste entre les démarrages.
+ * Un ancien format ou une lecture ambiguë ne doit jamais supprimer les catalogues.
  */
 export async function ensureCompactCatalogSchema(): Promise<void> {
-  if (schemaMigrationDone) return;
-  try {
-    const columns = await queryLocalRows<{ name: string }>("PRAGMA table_info(food_reference_catalog)");
-    const hasSourceId = columns.some((c) => c.name === "source_id");
-    if (columns.length > 0 && !hasSourceId) {
-      await executeLocalSql("DROP TABLE IF EXISTS food_reference_catalog");
-      await executeLocalSql("DROP TABLE IF EXISTS food_catalog_country");
+  if (!schemaInitialization) {
+    schemaInitialization = (async () => {
+      const columns = await queryLocalRows<{ name?: string; NAME?: string }>("PRAGMA table_info(food_reference_catalog)");
+      const hasSourceId = columns.some((c) => String(c.name ?? c.NAME ?? "").trim().toLowerCase() === "source_id");
+      if (columns.length > 0 && !hasSourceId) {
+        // Vérifier par SQL plutôt que conclure à un ancien format sur une réponse ambiguë.
+        await queryLocalRows("SELECT source_id, energy_kcal, proteins_g, carbs_g, fat_g, fiber_g, sodium_mg, extra_blob FROM food_reference_catalog LIMIT 0");
+      }
       await executeLocalSql(`
         CREATE TABLE IF NOT EXISTS food_reference_catalog (
           id TEXT PRIMARY KEY,
@@ -56,11 +58,12 @@ export async function ensureCompactCatalogSchema(): Promise<void> {
       await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);");
       await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source_id);");
       await executeLocalSql("CREATE INDEX IF NOT EXISTS idx_food_country_food_id ON food_catalog_country(food_id);");
-    }
-  } catch (e) {
-    console.warn("ensureCompactCatalogSchema", e);
+    })().catch((error) => {
+      schemaInitialization = undefined;
+      throw error;
+    });
   }
-  schemaMigrationDone = true;
+  await schemaInitialization;
 }
 
 /**
@@ -506,8 +509,9 @@ export async function getLocalCatalogStats(): Promise<Record<string, CatalogStor
       }
     }
     return stats;
-  } catch {
-    return {};
+  } catch (error) {
+    console.error("Lecture des catalogues locaux impossible", error);
+    throw error;
   }
 }
 
@@ -520,13 +524,15 @@ export async function getLocalCatalogCounts(): Promise<Record<string, number>> {
  * Retourne la liste des codes pays OFF actuellement présents en base locale.
  */
 export async function getInstalledOffCountries(): Promise<string[]> {
+  await ensureCompactCatalogSchema();
   try {
     const rows = await queryLocalRows<{ country: string }>(
       "SELECT DISTINCT country FROM food_catalog_country ORDER BY country ASC"
     );
     return rows.map((r) => r.country);
-  } catch {
-    return [];
+  } catch (error) {
+    console.error("Lecture des pays installés impossible", error);
+    throw error;
   }
 }
 
