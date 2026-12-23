@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-23-resilient-country-catalog-sync",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["L’ajout d’un pays Open Food Facts ne retélécharge plus les pays déjà à jour.", "Les téléchargements reprennent au dernier morceau terminé après une interruption, avec nouvelles tentatives automatiques et maintien de l’écran actif lorsque l’appareil le permet."] }]
+    },
+    {
       "id": "2026-12-23-off-scanned-products-only",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["Les prochains catalogues Open Food Facts excluent les produits sans aucun scan enregistré, tout en conservant les contrôles nutritionnels et les packs par pays."] }]
     },

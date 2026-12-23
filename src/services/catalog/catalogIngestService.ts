@@ -219,6 +219,45 @@ async function fetchAndDecompressGzip(url: string): Promise<NormalizedCatalogIte
   return response.json();
 }
 
+const countryRevisionKey = (code: string) => `nutriscan_catalog_rev_off_${code}`;
+const countryDateKey = (code: string) => `nutriscan_catalog_date_off_${code}`;
+const chunkProgressKey = (code: string, revision: string) =>
+  `nutriscan_catalog_chunks_off_${code}_${revision}`;
+
+function readCompletedChunks(code: string, revision: string): Set<string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(chunkProgressKey(code, revision)) || "[]");
+    return new Set(Array.isArray(value) ? value : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markChunkCompleted(code: string, revision: string, sha256: string): void {
+  const completed = readCompletedChunks(code, revision);
+  completed.add(sha256);
+  try {
+    localStorage.setItem(chunkProgressKey(code, revision), JSON.stringify([...completed]));
+  } catch {
+    // La reprise recommencera simplement ce morceau si le stockage est indisponible.
+  }
+}
+
+async function fetchChunkWithRetry(url: string): Promise<NormalizedCatalogItem[]> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await fetchAndDecompressGzip(url);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Télécharge et synchronise les sources nutritionnelles officielles.
  */
@@ -227,6 +266,22 @@ export async function syncCatalogSources(
   onProgress?: IngestProgressCallback,
   country: string | string[] = "FR"
 ): Promise<number> {
+  let wakeLock: WakeLockSentinel | null = null;
+  const requestWakeLock = async () => {
+    if (document.visibilityState !== "visible" || wakeLock) return;
+    try {
+      wakeLock = (await navigator.wakeLock?.request("screen")) || null;
+    } catch {
+      // Le verrou d'écran est une optimisation, jamais un prérequis.
+    }
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "visible") void requestWakeLock();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  await requestWakeLock();
+
+  try {
   const manifestRes = await fetch(CATALOG_PACK_MANIFEST_URL, {
     headers: { Accept: "application/json" },
   });
@@ -249,7 +304,7 @@ export async function syncCatalogSources(
     const sourceMeta = manifest.sources?.[sourceKey];
     if (!sourceMeta) continue;
     const selectedCountries = Array.isArray(country) ? country : [country];
-    const countryPacks =
+    const requestedPacks =
       sourceKey === "off"
         ? selectedCountries.map((code) => {
             const pack = sourceMeta.countries?.find(
@@ -261,12 +316,52 @@ export async function syncCatalogSources(
             return pack;
           })
         : [];
+
+    if (sourceKey !== "off") {
+      try {
+        if (localStorage.getItem(`nutriscan_catalog_rev_${sourceKey}`) === sourceMeta.revision) {
+          continue;
+        }
+      } catch {
+        // Sans révision locale, la source est simplement resynchronisée.
+      }
+    }
+
+    let installedOffCountries: string[] = [];
+    let legacyOffRevision: string | null = null;
+    if (sourceKey === "off") {
+      installedOffCountries = await getInstalledOffCountries();
+      try {
+        legacyOffRevision = localStorage.getItem("nutriscan_catalog_rev_off");
+      } catch {
+        // Stockage local indisponible : les packs demandés seront vérifiés normalement.
+      }
+    }
+
+    const countryPacks = requestedPacks.filter((pack) => {
+      let installedRevision: string | null = null;
+      try {
+        installedRevision = localStorage.getItem(countryRevisionKey(pack.code));
+        if (
+          !installedRevision &&
+          installedOffCountries.includes(pack.code) &&
+          legacyOffRevision === sourceMeta.revision
+        ) {
+          installedRevision = pack.revision;
+          localStorage.setItem(countryRevisionKey(pack.code), pack.revision);
+        }
+      } catch {
+        // Une révision illisible ne doit pas empêcher l'installation.
+      }
+      return installedRevision !== pack.revision;
+    });
+
     const chunks =
       sourceKey === "off"
         ? countryPacks.flatMap((pack) =>
-            pack.chunks.map((chunk) => ({ chunk, country: pack.code }))
+            pack.chunks.map((chunk) => ({ chunk, pack }))
           )
-        : (sourceMeta.chunks || []).map((chunk) => ({ chunk, country: undefined }));
+        : (sourceMeta.chunks || []).map((chunk) => ({ chunk, pack: undefined }));
     if (!chunks.length) continue;
 
     const totalSourceItems =
@@ -275,9 +370,16 @@ export async function syncCatalogSources(
         : sourceMeta.count;
     let sourceProcessed = 0;
 
-    for (const { chunk, country: packCountry } of chunks) {
+    for (const { chunk, pack } of chunks) {
+      const packCountry = pack?.code;
+      if (pack && readCompletedChunks(pack.code, pack.revision).has(chunk.sha256)) {
+        sourceProcessed += chunk.count;
+        onProgress?.(sourceKey, sourceProcessed, totalSourceItems);
+        continue;
+      }
+
       const chunkUrl = chunk.url || `${CATALOG_BASE_URL}/${chunk.file}`;
-      const items = await fetchAndDecompressGzip(chunkUrl);
+      const items = await fetchChunkWithRetry(chunkUrl);
 
       const chunkSize = 200;
       for (let i = 0; i < items.length; i += chunkSize) {
@@ -289,14 +391,38 @@ export async function syncCatalogSources(
         onProgress?.(sourceKey, sourceProcessed, totalSourceItems);
         await new Promise((r) => setTimeout(r, 10));
       }
+      if (pack) markChunkCompleted(pack.code, pack.revision, chunk.sha256);
+    }
+
+    for (const pack of countryPacks) {
+      try {
+        localStorage.setItem(countryRevisionKey(pack.code), pack.revision);
+        localStorage.setItem(countryDateKey(pack.code), pack.revisedAt || manifest.generatedAt);
+        localStorage.removeItem(chunkProgressKey(pack.code, pack.revision));
+      } catch {
+        // Quota localStorage ignoré
+      }
     }
 
     try {
-      localStorage.setItem(`nutriscan_catalog_rev_${sourceKey}`, sourceMeta.revision);
-      localStorage.setItem(
-        `nutriscan_catalog_date_${sourceKey}`,
-        (sourceMeta as any).checkedAt || manifest.generatedAt
-      );
+      let shouldStoreGlobalRevision = true;
+      if (sourceKey === "off") {
+        const installedAfterSync = new Set([
+          ...installedOffCountries,
+          ...countryPacks.map((pack) => pack.code),
+        ]);
+        shouldStoreGlobalRevision = [...installedAfterSync].every((code) => {
+          const pack = sourceMeta.countries?.find((entry) => entry.code === code);
+          return !!pack && localStorage.getItem(countryRevisionKey(code)) === pack.revision;
+        });
+      }
+      if (shouldStoreGlobalRevision) {
+        localStorage.setItem(`nutriscan_catalog_rev_${sourceKey}`, sourceMeta.revision);
+        localStorage.setItem(
+          `nutriscan_catalog_date_${sourceKey}`,
+          sourceMeta.checkedAt || manifest.generatedAt
+        );
+      }
     } catch {
       // Quota localStorage ignoré
     }
@@ -304,6 +430,14 @@ export async function syncCatalogSources(
 
   window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
   return grandTotalInserted;
+  } finally {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    try {
+      await wakeLock?.release();
+    } catch {
+      // Le système peut déjà avoir libéré le verrou en arrière-plan.
+    }
+  }
 }
 
 export const syncCiqualSource = (onProgress?: IngestProgressCallback) =>
@@ -416,6 +550,17 @@ export async function purgeOffCountry(country: string): Promise<void> {
       )
   `);
 
+  try {
+    localStorage.removeItem(countryRevisionKey(normCountry));
+    localStorage.removeItem(countryDateKey(normCountry));
+    const prefix = `nutriscan_catalog_chunks_off_${normCountry}_`;
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(prefix))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Stockage local indisponible
+  }
+
   window.dispatchEvent(new Event("nutriscan:catalogs-synced"));
 }
 
@@ -434,6 +579,13 @@ export async function purgeCatalogSource(sourceKey: string): Promise<void> {
   }
 
   try {
+    if (sourceId === 6) {
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("nutriscan_catalog_rev_off_") ||
+          key.startsWith("nutriscan_catalog_date_off_") ||
+          key.startsWith("nutriscan_catalog_chunks_off_"))
+        .forEach((key) => localStorage.removeItem(key));
+    }
     localStorage.removeItem(`nutriscan_catalog_rev_${sourceKey}`);
     localStorage.removeItem(`nutriscan_catalog_date_${sourceKey}`);
   } catch {}
