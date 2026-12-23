@@ -145,13 +145,26 @@ export const CatalogSyncCard: React.FC = () => {
           const isSyncingThis = syncingSource === source.key;
 
           const storedRev = localStorage.getItem(`nutriscan_catalog_rev_${source.key}`);
-          const hasUpdate =
-            localCount > 0 &&
-            remoteMeta?.revision &&
-            storedRev &&
-            storedRev !== remoteMeta.revision;
-
           const isOff = source.key === "off";
+
+          let hasUpdate = false;
+          if (localCount > 0) {
+            if (isOff && remoteMeta?.countries?.length) {
+              const installedPacks = remoteMeta.countries.filter(
+                (c) =>
+                  installedCountries.includes(c.code) ||
+                  Boolean(localStorage.getItem(`nutriscan_catalog_rev_off_${c.code}`))
+              );
+              hasUpdate =
+                installedPacks.length > 0 &&
+                installedPacks.some(
+                  (c) =>
+                    localStorage.getItem(`nutriscan_catalog_rev_off_${c.code}`) !== c.revision
+                );
+            } else if (remoteMeta?.revision && storedRev) {
+              hasUpdate = storedRev !== remoteMeta.revision;
+            }
+          }
 
           return (
             <div
