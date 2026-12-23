@@ -31,7 +31,7 @@ class OffTests(unittest.TestCase):
     def row(self, **extra):
         return {'code': '000123', 'product_name': 'Crème\t"noisette"\nfrançaise',
                 'countries_tags': 'en:belgium, en:france', 'proteins_100g': '4',
-                'fat_100g': '8', 'carbohydrates_100g': '12', **extra}
+                'fat_100g': '8', 'carbohydrates_100g': '12', 'unique_scans_n': '1', **extra}
 
     def test_france_filter_and_identity(self):
         path = self.tsv([self.row(), self.row(code='999', countries_tags='en:united-states')])
@@ -126,6 +126,18 @@ class OffTests(unittest.TestCase):
         aberrant = self.row(energy_kcal_100g='800', proteins_100g='2', fat_100g='0', carbohydrates_100g='0')
         item = adapters.off_food(aberrant)
         self.assertFalse(catalogs.validate_record(item, 'off'))
+
+    def test_reject_unscanned_product(self):
+        for scans in ('0', '', None):
+            with self.subTest(scans=scans):
+                row = self.row(**{'energy-kcal_100g': '136', 'unique_scans_n': scans})
+                row['nutriments'] = {k: v for k, v in row.items() if k.endswith('_100g')}
+                self.assertFalse(catalogs.validate_record(adapters.off_food(row), 'off'))
+
+    def test_accept_scanned_product(self):
+        row = self.row(**{'energy-kcal_100g': '136', 'unique_scans_n': '1'})
+        row['nutriments'] = {k: v for k, v in row.items() if k.endswith('_100g')}
+        self.assertTrue(catalogs.validate_record(adapters.off_food(row), 'off'))
 
     def test_merge_allows_off_reduction(self):
         from unittest.mock import patch

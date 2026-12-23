@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-23-off-scanned-products-only",
+      "sections": [{ "title": "Bases nutritionnelles", "items": ["Les prochains catalogues Open Food Facts excluent les produits sans aucun scan enregistré, tout en conservant les contrôles nutritionnels et les packs par pays."] }]
+    },
+    {
       "id": "2026-12-21-off-tsv-catalog",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["Open Food Facts utilise désormais l’export CSV compressé officiel, filtré sur les produits vendus en France, au lieu du dump JSON mondial ; lecture progressive, calories officielles et micronutriments disponibles conservés."] }]
     },

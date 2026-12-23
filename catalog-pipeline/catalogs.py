@@ -271,6 +271,9 @@ def validate_record(item, source):
         if len(name) < 2 or len(barcode) < 4:
             return False
 
+        if float(item.get('scans') or 0) < 1.0:
+            return False
+
     return item.get('kind') == 'supplement' or bool(values)
 
 
