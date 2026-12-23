@@ -365,7 +365,21 @@ export async function syncCatalogSources(
             pack.chunks.map((chunk) => ({ chunk, pack }))
           )
         : (sourceMeta.chunks || []).map((chunk) => ({ chunk, pack: undefined }));
-    if (!chunks.length) continue;
+    if (!chunks.length) {
+      if (sourceKey === "off") {
+        try {
+          localStorage.setItem(`nutriscan_catalog_rev_off`, sourceMeta.revision);
+          localStorage.setItem(
+            `nutriscan_catalog_date_off`,
+            sourceMeta.checkedAt || manifest.generatedAt
+          );
+        } catch {
+          // Quota localStorage ignoré
+        }
+      }
+      continue;
+    }
+
 
     const totalSourceItems =
       sourceKey === "off"
