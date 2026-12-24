@@ -1,4 +1,5 @@
 import WeeklyCheckinCard from "@/components/WeeklyCheckinCard";
+import CloudHybridPromoCard from "@/components/CloudHybridPromoCard";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { App } from "@capacitor/app";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
@@ -792,6 +793,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
               </button>
             )}
 
+            <CloudHybridPromoCard key={`cloud-hybrid-${userId}`} userId={userId} onOpenCatalogs={() => setShowDataSources(true)} />
             <WeighinReminder userId={userId} onGoToProfile={() => setShowProfile(true)} />
             {showElectrolyteWarning && (
               <section className="bg-secondary/10 border border-secondary/30 rounded-2xl p-4 animate-fade-up flex items-start gap-3">

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Mise en avant hybride cloud
+- [x] Ajouter la carte d’accueil, accès aux catalogues et activation conservant les modèles/cascades
+- [x] Vérifier les états, erreurs et sauvegarde : 15 tests ciblés ; carte unique et masquage dans l’aperçu mobile avec profil simulé
+- [ ] Valider sur téléphone — prochain APK manuel et appareil nécessaires
+
 ## OFF — catalogue mondial par pays
 - [x] Dériver les pays et codes ISO-2 depuis les fiches qualifiées du dump mondial
 - [x] Publier un manifeste pays avec nom, compte, révision et packs téléchargeables par pays

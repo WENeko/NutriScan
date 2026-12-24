@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-24-cloud-hybrid-home-promo",
+      "sections": [{ "title": "Analyse des repas", "items": ["Une carte sur l’accueil présente le mode hybride cloud : accès aux catalogues ou activation en un clic, sans changer vos modèles ni leur ordre. La suggestion peut être masquée pour la visite et disparaît lorsque le mode est actif."] }]
+    },
+    {
       "id": "2026-12-23-off-country-update-check",
       "sections": [{ "title": "Bases nutritionnelles", "items": ["L’alerte de mise à jour des catalogues sur l’accueil ne se déclenche que si vos pays Open Food Facts installés ont réellement évolué, évitant les fausses alertes."] }]
     },
