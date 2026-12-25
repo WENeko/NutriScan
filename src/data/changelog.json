@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-25-intake-notification-actions",
+      "sections": [{ "title": "Rappels de prises", "items": ["Les notifications Android proposent « Valider la prise » pour inscrire la dose au journal des repas, avec les apports connus de la bibliothèque, et « Reporter 15 min » sans modifier les horaires habituels. L’application s’ouvre pour traiter l’action ; l’enregistrement local est protégé contre les doubles validations."] }]
+    },
+    {
       "id": "2026-12-24-cloud-hybrid-home-promo",
       "sections": [{ "title": "Analyse des repas", "items": ["Une carte sur l’accueil présente le mode hybride cloud : accès aux catalogues ou activation en un clic, sans changer vos modèles ni leur ordre. La suggestion peut être masquée pour la visite et disparaît lorsque le mode est actif."] }]
     },

@@ -8,6 +8,7 @@ const SOURCE = "intake_reminders";
 const FIRST_ID = 740000;
 const END_ID = 750000;
 const CHANNEL = "intake-reminders";
+export const INTAKE_ACTION_TYPE = "intake-actions";
 let queue: Promise<unknown> = Promise.resolve();
 export interface IntakeSlot { id: string; time: string; quantity: string; unit: string }
 export interface IntakeReminder {
@@ -53,7 +54,7 @@ export async function storeIntakeReminders(userId: string, reminders: IntakeRemi
 }
 
 // Weekday schedules use the device calendar, not UTC or fixed 24-hour intervals.
-export function intakeNotifications(reminders: IntakeReminder[], exact: boolean): LocalNotificationSchema[] {
+export function intakeNotifications(reminders: IntakeReminder[], exact: boolean, userId?: string): LocalNotificationSchema[] {
   const notifications: LocalNotificationSchema[] = [];
   for (const reminder of reminders.filter(r => r.enabled)) {
     validateIntake(reminder);
@@ -63,8 +64,10 @@ export function intakeNotifications(reminders: IntakeReminder[], exact: boolean)
         id: FIRST_ID + notifications.length, title: `Prise : ${reminder.name}`,
         body: `${slot.quantity} ${slot.unit}${reminder.note.trim() ? ` · ${reminder.note.trim()}` : ""}`,
         channelId: CHANNEL, smallIcon: "ic_stat_reminder", isExactNotification: exact,
+        actionTypeId: INTAKE_ACTION_TYPE,
         schedule: { on: { weekday: day + 1, hour, minute, second: 0 }, repeats: true, allowWhileIdle: true },
-        extra: { kind: "intake", reminderId: reminder.id, slotId: slot.id },
+        extra: { kind: "intake", userId, reminderId: reminder.id, slotId: slot.id,
+          name: reminder.name, quantity: slot.quantity, unit: slot.unit, time: slot.time, foodId: reminder.foodId ?? null },
       });
     }
   }
@@ -79,12 +82,16 @@ export function syncIntakeNotifications(userId: string | null): Promise<void> {
     const reminders = userId ? await loadIntakeReminders(userId) : [];
     const granted = (await LocalNotifications.checkPermissions()).display === "granted";
     const exact = granted && (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === "granted";
-    const notifications = granted ? intakeNotifications(reminders, exact) : [];
+    const notifications = granted ? intakeNotifications(reminders, exact, userId) : [];
     const pending = await LocalNotifications.getPending();
-    const ours = pending.notifications.filter(n => n.id >= FIRST_ID && n.id < END_ID);
+    const ours = pending.notifications.filter(n => n.id >= FIRST_ID && n.id < END_ID || n.id >= END_ID && n.id < 760000 && (!userId || !reminders.some(r => r.enabled && r.id === n.extra?.reminderId)));
     if (ours.length) await LocalNotifications.cancel({ notifications: ours.map(n => ({ id: n.id })) });
     if (!notifications.length) return;
     await LocalNotifications.createChannel({ id: CHANNEL, name: "Rappels de prises", importance: 4, visibility: 0, vibration: true });
+    await LocalNotifications.registerActionTypes({ types: [{ id: INTAKE_ACTION_TYPE, actions: [
+      { id: "intake-confirm", title: "Valider la prise" },
+      { id: "intake-snooze", title: "Reporter 15 min" },
+    ] }] });
     await LocalNotifications.schedule({ notifications });
   };
   const result = queue.catch(() => {}).then(work);

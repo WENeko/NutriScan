@@ -19,6 +19,9 @@
 - [ ] Valider décomposition et délais réels sur Android — nouvel APK et téléphone nécessaires
 
 ## Rappels de compléments et médicaments
+- [x] Ajouter validation dans le journal depuis les notifications et report unique de 15 minutes
+- [x] Vérifier les actions, apports, doublons et écriture atomique ; tests ciblés et compilation validés
+- [ ] Valider les actions écran verrouillé et après démarrage à froid — nouvel APK manuel et téléphone nécessaires
 - [ ] Ajouter les prises multi-horaires avec dosage individuel, jours ciblés et sauvegarde locale
 - [ ] Planifier les notifications Android, pause/suppression et raccourci bibliothèque
 - [ ] Tests ciblés et vérification de l’interface

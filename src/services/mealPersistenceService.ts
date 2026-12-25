@@ -9,6 +9,7 @@
 
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { enqueueOutbox } from "@/services/local-db/outbox";
+import { localDb } from "@/services/local-db/sqlite-client";
 import { writeMirrorRows, markMirrorFailure } from "@/services/local-db/shadow-write";
 import { appLogger } from "./appLogger";
 import {
@@ -54,6 +55,9 @@ export type MealItemWithMicros = {
 
 interface SaveMealParams {
   userId: string;
+  /** Notification retries reuse an identity and require an atomic local commit. */
+  stableId?: string;
+  requireLocal?: boolean;
   mealData: {
     meal_name: string;
     total_calories: number;
@@ -163,14 +167,14 @@ export function isPersonalDbEnabled() {
 // ------------------------------------------------------------------
 // Main write (Lovable Cloud only)
 // ------------------------------------------------------------------
-export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMealParams) => {
+export const saveMealWithDualWrite = async ({ userId, mealData, items, stableId, requireLocal = false }: SaveMealParams) => {
   appLogger.info("MealSave", "Démarrage sauvegarde local-first", {
     userId,
     name: mealData.meal_name,
     items: items?.length || 0,
   });
 
-  const mealId = crypto.randomUUID();
+  const mealId = stableId ?? crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const baseMeal = buildMealRow(mealData, userId);
   const localMeal = {
@@ -192,17 +196,27 @@ export const saveMealWithDualWrite = async ({ userId, mealData, items }: SaveMea
 
   // 1. Écriture immédiate dans SQLite local (< 10 ms)
   try {
-    await writeMirrorRows("meals", "save", [localMeal], userId);
-    if (itemRows.length > 0) {
+    if (requireLocal) {
+      await localDb.batch([
+        ...[{ table: "meals", rows: [localMeal] }, { table: "meal_items", rows: itemRows }].flatMap(({ table, rows }) => rows.map(row => ({
+          sql: "INSERT OR IGNORE INTO local_cloud_rows (source_table, record_key, user_id, parent_id, data_json) VALUES (?, ?, ?, ?, ?)",
+          values: [table, JSON.stringify([row.id]), userId, table === "meal_items" ? mealId : null, JSON.stringify(row)],
+        }))),
+      ]);
+    } else {
+      await writeMirrorRows("meals", "save", [localMeal], userId);
+    }
+    if (!requireLocal && itemRows.length > 0) {
       await writeMirrorRows("meal_items", "save", itemRows, userId);
     }
   } catch (err) {
+    if (requireLocal) throw err;
     appLogger.error("MealSave", "Echec écriture SQLite locale", err);
     await markMirrorFailure();
   }
 
   // 2. Flux Cloud et Health Connect en tâche de fond complètement découplée
-  enqueueOutbox({ table: "meals", op: "insert", payload: [localMeal], filters: [] });
+  enqueueOutbox({ table: "meals", op: stableId ? "upsert" : "insert", payload: [localMeal], filters: [] });
   if (itemRows.length > 0) enqueueOutbox({ table: "meal_items", op: "insert", payload: itemRows, filters: [] });
 
   void writeMealToHealthConnect(mealId, mealData, items).catch(() => {});
