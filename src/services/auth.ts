@@ -25,7 +25,7 @@ export const authService = {
    */
   initializeDeepLinkListener() {
     App.addListener('appUrlOpen', async (data: any) => {
-      console.log('🔗 Deep link reçu:', data.url);
+      // Ne jamais journaliser l'URL : elle contient les identifiants de session.
 
       // On ne traite que les callbacks d'authentification
       if (!data.url || !data.url.includes('auth/callback')) {
@@ -48,13 +48,13 @@ export const authService = {
         }
 
         if (code) {
-          const { data: result, error } = await supabase.auth.exchangeCodeForSession(code);
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
             console.error('❌ Erreur exchangeCodeForSession:', error);
             if (authCallback) authCallback(false);
             return;
           }
-          console.log('✅ Utilisateur connecté:', result.session?.user?.email);
+          console.log('✅ Utilisateur connecté');
           if (authCallback) authCallback(true);
           return;
         }
@@ -66,13 +66,13 @@ export const authService = {
         const refresh_token = hashParams.get('refresh_token');
 
         if (access_token && refresh_token) {
-          const { data: result, error } = await supabase.auth.setSession({ access_token, refresh_token });
+          const { error } = await supabase.auth.setSession({ access_token, refresh_token });
           if (error) {
             console.error('❌ Erreur setSession:', error);
             if (authCallback) authCallback(false);
             return;
           }
-          console.log('✅ Utilisateur connecté:', result.session?.user?.email);
+          console.log('✅ Utilisateur connecté');
           if (authCallback) authCallback(true);
           return;
         }

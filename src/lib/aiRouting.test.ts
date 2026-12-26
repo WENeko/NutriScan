@@ -94,4 +94,9 @@ describe("catalogue cloud guard", () => {
     const steps = applyCloudHybridSteps(cascade, true, "text", isCloud);
     expect(await guardCloudHybridCatalogs(steps)).toBe(steps);
   });
+  it("uses the user's own model directly without app-AI approval", async () => {
+    vi.mocked(hasDownloadedCatalogs).mockResolvedValue(true);
+    const steps = applyCloudHybridSteps([cascade[0]], true, "photo", isCloud);
+    expect(await guardCloudHybridCatalogs(steps, false)).toEqual([cascade[0]]);
+  });
 });

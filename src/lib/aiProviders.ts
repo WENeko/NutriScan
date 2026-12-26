@@ -86,21 +86,26 @@ export async function fetchProviderModels(
         custom_headers: provider.custom_headers,
       },
     });
+    let direct = false;
     if (error) {
       let details = error.message;
       const ctx = (error as any)?.context;
       if (ctx?.text) {
         try {
           const body = JSON.parse(await ctx.text());
+          // Serveur personnel : seul l'appareil le contacte, jamais notre relais.
+          direct = body?.code === "provider_not_registered";
           details = body?.details || body?.error || details;
         } catch {
           /* corps non JSON : on garde le message d'origine */
         }
       }
-      throw new Error(details);
+      if (!direct) throw new Error(details);
     }
-    if ((data as any)?.error) throw new Error((data as any).error);
-    return ((data as any)?.models ?? []) as string[];
+    if (!direct) {
+      if ((data as any)?.error) throw new Error((data as any).error);
+      return ((data as any)?.models ?? []) as string[];
+    }
   }
 
 

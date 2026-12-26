@@ -13,6 +13,7 @@
  *
  * Tout est enregistré uniquement sur la base Supabase principale (aucune base perso).
  */
+import { buildCoachSystem } from "../../supabase/functions/_shared/coachPrompt";
 import { mergeProviderHeaders } from "../../supabase/functions/_shared/provider-headers";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "@/hooks/use-toast";
@@ -238,9 +239,10 @@ export function applyCloudHybridSteps(steps: RoutingStep[], enabled: boolean, fe
     ? { ...s, type: "cloud_hybrid" } : s);
 }
 
-export async function guardCloudHybridCatalogs(steps: RoutingStep[]): Promise<RoutingStep[]> {
-  if (!steps.some((s) => s.type === "cloud_hybrid") || await hasDownloadedCatalogs()) return steps;
-  appLogger.info("AIRouting", "Mode cloud hybride actif sans catalogue local : repli automatique sur le mode cloud standard");
+/** L'hybride cloud exige un catalogue local et l'accès à l'IA de l'application (choix des fiches). */
+export async function guardCloudHybridCatalogs(steps: RoutingStep[], appAiEnabled = true): Promise<RoutingStep[]> {
+  if (!steps.some((s) => s.type === "cloud_hybrid") || (appAiEnabled && await hasDownloadedCatalogs())) return steps;
+  appLogger.info("AIRouting", `Mode cloud hybride actif sans ${appAiEnabled ? "catalogue local" : "accès à l'IA de l'application"} : repli automatique sur le mode cloud standard`);
   return steps.map((s) => s.type === "cloud_hybrid"
     ? { ...s, type: s.providerId ? "byok" : "edge_function" } : s);
 }
@@ -336,7 +338,8 @@ export interface AnalysisPayload {
 }
 
 export interface ChatPayload {
-  system: string;
+  context?: string;
+  recipe?: boolean;
   userText: string;
 }
 
@@ -378,7 +381,7 @@ export async function executeAIFeatureWithFallback(
   if (!userId) throw new Error("Utilisateur non authentifié.");
 
   const ctx = await loadRoutingContext(userId);
-  const steps = await guardCloudHybridCatalogs(overrideSteps && overrideSteps.length > 0 ? overrideSteps : resolveSteps(ctx, feature));
+  const steps = await guardCloudHybridCatalogs(overrideSteps && overrideSteps.length > 0 ? overrideSteps : resolveSteps(ctx, feature), ctx.lovableEnabled);
 
   if (steps.length === 0) {
     throw new Error(
@@ -476,7 +479,7 @@ export async function executeAIFeatureWithFallback(
       let modelUsed = label;
       if (step.type === "edge_function") {
         const { data: d, error } = await supabase.functions.invoke("coach-chat", {
-          body: { system: cp.system, message: cp.userText },
+          body: { context: cp.context, recipe: cp.recipe, message: cp.userText },
         });
         if (error) throw new Error(error.message || "Edge function indisponible");
         if (d?.error) throw new Error(d.error);
@@ -486,7 +489,7 @@ export async function executeAIFeatureWithFallback(
         const p = step.providerId ? ctx.providers.get(step.providerId) : null;
         if (!p) throw new Error("Fournisseur indisponible.");
         const chatModel = step.model ?? ctx.selectedModel ?? fallbackModelFor(p.baseUrl, p.apiType);
-        text = await callChatProvider(p, chatModel, cp.system, cp.userText);
+        text = await callChatProvider(p, chatModel, [buildCoachSystem(cp.recipe), cp.context].filter(Boolean).join("\n\n"), cp.userText);
         modelUsed = `${p.name} · ${chatModel}`;
       }
       if (!text || !text.trim()) throw new Error("Réponse vide");

@@ -1,12 +1,14 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticate } from "../_shared/auth.ts";
+import { AI_ACCESS_DENIED, hasAppAiAccess } from "../_shared/aiAccess.ts";
 import { z } from "npm:zod@3";
 import {
   buildSystemContent,
   buildCloudDetectionSystemContent,
   buildCloudDetectionUserPrompt,
   buildCustomFoodsContext,
+  buildCustomNutrientsContext,
   buildUserPromptText,
 } from "../_shared/mealAnalysisPrompt.ts";
 
@@ -24,18 +26,12 @@ serve(async (req) => {
   }
 
   try {
-    const auth = req.headers.get("Authorization") ?? "";
-    const url = Deno.env.get("SUPABASE_URL");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anonKey) throw new Error("Configuration indisponible");
-    const sb = createClient(url, anonKey, { global: { headers: { Authorization: auth } } });
-    const { data: claims, error: authError } = await sb.auth.getClaims(auth.replace(/^Bearer /, ""));
-    if (!auth.startsWith("Bearer ") || authError || !claims?.claims?.sub) {
-      return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    const caller = await authenticate(req);
+    if (!caller) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (!await hasAppAiAccess(caller.client, caller.userId)) return new Response(JSON.stringify({ error: AI_ACCESS_DENIED }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const parsedBody = Body.safeParse(await req.json().catch(() => null));
     if (!parsedBody.success) return new Response(JSON.stringify({ error: parsedBody.error.flatten().fieldErrors }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    const { image, text, custom_foods, custom_nutrients, std_nutrients, local_time, detection_only, ping } = parsedBody.data;
+    const { image, text, custom_foods, custom_nutrients, local_time, detection_only, ping } = parsedBody.data;
     if (ping) return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
     if (!image && !text) {
@@ -49,8 +45,8 @@ serve(async (req) => {
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
     // Prompt construit depuis la SOURCE UNIQUE DE VÉRITÉ partagée (_shared).
-    const customFoodsContext = buildCustomFoodsContext(custom_foods);
-    const systemContent = detection_only ? buildCloudDetectionSystemContent() : buildSystemContent(std_nutrients, custom_nutrients);
+    const customFoodsContext = buildCustomFoodsContext(custom_foods) + buildCustomNutrientsContext(custom_nutrients);
+    const systemContent = detection_only ? buildCloudDetectionSystemContent() : buildSystemContent();
     const prompt = detection_only
       ? buildCloudDetectionUserPrompt({ hasImage: !!image, text, local_time, custom_foods })
       : buildUserPromptText({ hasImage: !!image, text, local_time, customFoodsContext });

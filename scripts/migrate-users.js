@@ -66,7 +66,7 @@ async function migrateUsers() {
 
     for (const profile of profiles) {
       try {
-        console.log(`🔄 Migration: ${profile.email || profile.user_id}...`);
+        console.log(`🔄 Migration du profil ${successCount + errorCount + 1}/${profiles.length}...`);
 
         // Insérer dans la BDD perso (upsert pour éviter les doublons)
         const { error: insertError } = await supabasePersonal

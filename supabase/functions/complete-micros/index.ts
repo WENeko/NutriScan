@@ -2,7 +2,8 @@
 // canadien des éléments nutritifs (CNF) → passe IA ciblée sur les seules cases vides.
 // Ne renvoie JAMAIS de calories/macros.
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticate } from "../_shared/auth.ts";
+import { hasAppAiAccess } from "../_shared/aiAccess.ts";
 import { z } from "npm:zod@3";
 import { fetchJson, aiChat, parseObj, translate, FoodSelectionError } from "../_shared/microAi.ts";
 import { chooseRecords, usdaRecords, selectedCnfRecords } from "../_shared/compositionRecords.ts";
@@ -90,19 +91,14 @@ async function cnfPer100(query: string): Promise<Record<string, number> | null> 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const auth = req.headers.get("Authorization") ?? "";
-    if (!auth.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
-    const url = Deno.env.get("SUPABASE_URL");
-    const anon = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anon) throw new Error("Configuration indisponible");
-    const sb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
-    const { data: claims, error: authErr } = await sb.auth.getClaims(auth.slice(7));
-    if (authErr || !claims?.claims?.sub) return json({ error: "Non autorisé" }, 401);
+    const caller = await authenticate(req);
+    if (!caller) return json({ error: "Non autorisé" }, 401);
 
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
     const { items, nutrients, allow_ai, semantic_only } = parsed.data;
-    const apiKey = Deno.env.get("LOVABLE_API_KEY") ?? "";
+    // Without approval, public databases still answer but the app's AI is never called.
+    const apiKey = await hasAppAiAccess(caller.client, caller.userId) ? Deno.env.get("LOVABLE_API_KEY") ?? "" : "";
     const usdaKey = Deno.env.get("FDC_API_KEY") || "DEMO_KEY";
     const std = new Set(nutrients.filter((n) => !n.custom).map((n) => n.key));
     const allowed = new Set(nutrients.map((n) => n.key));

@@ -58,15 +58,6 @@ interface ChatMessage {
   model_used?: string | null;
 }
 
-const BASE_SYSTEM =
-  "Tu es Nutri-Coach, un conseiller expert en nutrition. Sois de bon conseil et encourageant. Si l'utilisateur demande une recette, respecte ses calories restantes et adapte les macros, mais privilégie aussi la qualité IQM plutôt que le seul remplissage des quotas. Pour un bilan ou le dernier repas de la journée, mentionne explicitement l'IQM disponible (provisoire si nécessaire), les fibres, les oméga-3 et l'équilibre saturés/sucres, avec une piste qualitative concrète adaptée au profil et au contexte sportif. Distingue données manquantes et manque mesuré ; ne jamais inventer de score ni de gain. Réponds en français, de façon concise et structurée.";
-
-// Instruction ajoutée pour les recettes : produire un bloc structuré exportable.
-const RECIPE_EXPORT_RULE =
-  "À la FIN de toute recette, ajoute un bloc de code délimité par ```recipe-json contenant un JSON STRICT de la forme " +
-  '{"title":"Nom de la recette","portions":1,"ingredients":[{"name":"ingrédient","grams":100}]}. ' +
-  "Mets des grammes réalistes pour chaque ingrédient. Ce bloc sert à l'export et ne doit pas être commenté.";
-
 /** Extrait la recette structurée d'un message assistant (bloc ```recipe-json). */
 function parseExportRecipe(content: string): ExportRecipe | null {
   const m = content.match(/```recipe-json\s*([\s\S]*?)```/i);
@@ -118,11 +109,9 @@ const CoachPage: React.FC<Props> = ({ userId, context, onExportRecipe }) => {
     [context]
   );
 
-  const buildSystem = (opts?: { availableFoods?: string[]; recipe?: boolean; mealContext?: string; qualityContext?: string }) => {
+  const buildContext = (opts?: { availableFoods?: string[]; mealContext?: string; qualityContext?: string }) => {
     const p = context.userProfile || {};
     const lines = [
-      BASE_SYSTEM,
-      "",
       "CONTEXTE TEMPS RÉEL (privé, ne pas recopier tel quel) :",
       `- Profil: ${p.gender ?? "n/a"}, ${p.age ?? "n/a"} ans, poids ${context.weight} kg, cible ${context.targetWeight ?? "n/a"} kg, phase ${context.phase ?? "maintien"}.`,
       `- Objectifs du jour: ${context.goals.calories} kcal, P ${context.goals.proteins}g / G ${context.goals.carbs}g / L ${context.goals.fats}g.`,
@@ -137,9 +126,6 @@ const CoachPage: React.FC<Props> = ({ userId, context, onExportRecipe }) => {
       lines.push("", opts.mealContext);
     }
     lines.push("", opts?.qualityContext ?? "IQM indisponible : ne pas inventer de score ni de gain prévisionnel. Le signaler puis proposer une piste qualitative pour les fibres et la qualité des lipides, sans prétendre mesurer une carence.");
-    if (opts?.recipe) {
-      lines.push("", RECIPE_EXPORT_RULE);
-    }
     return lines.join("\n");
   };
 
@@ -193,7 +179,8 @@ const CoachPage: React.FC<Props> = ({ userId, context, onExportRecipe }) => {
       ]);
       setQualitySuggestions(quality?.suggestions ?? []);
       const { result, modelUsed } = await executeAIFeatureWithFallback(feature, {
-        system: buildSystem({ ...opts, mealContext, qualityContext: quality?.context }),
+        context: buildContext({ ...opts, mealContext, qualityContext: quality?.context }),
+        recipe: opts?.recipe,
         userText: trimmed,
       });
       const reply = String(result);

@@ -1,10 +1,21 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { z } from "npm:zod@3";
+import { authenticate } from "../_shared/auth.ts";
+import { AI_ACCESS_DENIED, hasAppAiAccess } from "../_shared/aiAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
+
+const Body = z.object({
+  label: z.string().trim().min(1).max(100),
+  unit: z.string().max(20).nullish(),
+  goal: z.union([z.number(), z.string().max(30)]).nullish(),
+  is_limit: z.boolean().nullish(),
+  category: z.string().max(80).nullish(),
+});
 
 const SYSTEM_PROMPT = `Tu es un expert en nutrition. On te donne un micronutriment (ou complément) personnalisé suivi par un utilisateur.
 Rédige une description TRÈS SYNTHÉTIQUE pour un tooltip, comme celles des micros standard :
@@ -19,12 +30,12 @@ serve(async (req) => {
   }
 
   try {
-    const { label, unit, goal, is_limit, category } = await req.json();
-
-    if (!label || typeof label !== "string") {
-      return new Response(JSON.stringify({ error: "label requis" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    const caller = await authenticate(req);
+    if (!caller) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (!await hasAppAiAccess(caller.client, caller.userId)) return new Response(JSON.stringify({ error: AI_ACCESS_DENIED }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const parsedBody = Body.safeParse(await req.json().catch(() => null));
+    if (!parsedBody.success) return new Response(JSON.stringify({ error: "Requête invalide", fields: parsedBody.error.flatten().fieldErrors }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { label, unit, goal, is_limit, category } = parsedBody.data;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");

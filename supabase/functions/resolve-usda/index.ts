@@ -4,7 +4,8 @@
 // applique la règle de trois sur la portion. Aucune valeur n'est inventée :
 // si l'aliment est introuvable, per100 est null.
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticate } from "../_shared/auth.ts";
+import { hasAppAiAccess } from "../_shared/aiAccess.ts";
 import { z } from "npm:zod@3";
 import { translate } from "../_shared/microAi.ts";
 
@@ -71,14 +72,8 @@ async function usdaPer100(query: string, key: string): Promise<Record<string, nu
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const auth = req.headers.get("Authorization") ?? "";
-    if (!auth.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
-    const url = Deno.env.get("SUPABASE_URL");
-    const anon = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anon) throw new Error("Configuration indisponible");
-    const sb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
-    const { data: claims, error: authErr } = await sb.auth.getClaims(auth.slice(7));
-    if (authErr || !claims?.claims?.sub) return json({ error: "Non autorisé" }, 401);
+    const caller = await authenticate(req);
+    if (!caller) return json({ error: "Non autorisé" }, 401);
 
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
@@ -87,7 +82,8 @@ Deno.serve(async (req) => {
     // USDA recherche en anglais ; cette passe traduit uniquement les noms,
     // sans jamais générer de valeurs nutritionnelles.
     let english = parsed.data.queries;
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
+    // Without approval, public databases still answer but the app's AI is never called.
+    const apiKey = await hasAppAiAccess(caller.client, caller.userId) ? Deno.env.get("LOVABLE_API_KEY") ?? "" : "";
     if (apiKey) english = await translate(apiKey, parsed.data.queries);
     const allowed = new Set(["calories", "proteins", "carbs", "fats", ...(parsed.data.nutrients?.map((n) => n.key) ?? Object.values(USDA_MAP).map((n) => n.key)), "omega3_mg"]);
     const results = await Promise.all(

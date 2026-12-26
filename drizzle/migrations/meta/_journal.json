@@ -78,6 +78,13 @@
       "when": 1797267923660,
       "tag": "0010_meals_iqm_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798319443170,
+      "tag": "0011_secure_admin_role_and_ai_access",
+      "breakpoints": true
     }
   ]
 }

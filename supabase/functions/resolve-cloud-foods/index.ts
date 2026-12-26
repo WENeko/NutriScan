@@ -1,5 +1,6 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticate } from "../_shared/auth.ts";
+import { AI_ACCESS_DENIED, hasAppAiAccess } from "../_shared/aiAccess.ts";
 import { z } from "npm:zod@3";
 import { translate, FoodSelectionError } from "../_shared/microAi.ts";
 import { selectFoodCandidates } from "../_shared/foodSelection.ts";
@@ -21,11 +22,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const auth = req.headers.get("Authorization") ?? "";
-    if (!auth.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
-    const sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_ANON_KEY") ?? "", { global: { headers: { Authorization: auth } } });
-    const { data, error } = await sb.auth.getClaims(auth.slice(7));
-    if (error || !data?.claims?.sub) return json({ error: "Non autorisé" }, 401);
+    const caller = await authenticate(req);
+    if (!caller) return json({ error: "Non autorisé" }, 401);
+    if (!await hasAppAiAccess(caller.client, caller.userId)) return json({ error: AI_ACCESS_DENIED }, 403);
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
     const { items, candidates, nutrients } = parsed.data;

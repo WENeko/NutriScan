@@ -10,16 +10,14 @@
  */
 import { mergeProviderHeaders, parseProviderHeaders } from "../_shared/provider-headers.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { authenticate } from "../_shared/auth.ts";
+import { resolveProviderTarget } from "../_shared/providerTarget.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
-
-function joinUrl(base: string, path: string): string {
-  return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
-}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -32,27 +30,21 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { api_type, base_url, models_endpoint, api_key, custom_headers } = await req.json();
-
-    if (!base_url || typeof base_url !== "string") return json({ error: "base_url requis" }, 400);
-    let parsed: URL;
-    try {
-      parsed = new URL(base_url);
-    } catch {
-      return json({ error: "base_url invalide" }, 400);
-    }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return json({ error: "Protocole non supporté" }, 400);
-    }
+    const caller = await authenticate(req);
+    if (!caller) return json({ error: "Non autorisé" }, 401);
+    const body = await req.json().catch(() => null);
+    const { base_url, api_key, custom_headers } = body ?? {};
+    const { data: providers, error: providersError } = await caller.client.from("ai_providers").select("api_type, base_url, models_endpoint").order("display_order");
+    if (providersError) return json({ error: "Liste des fournisseurs indisponible" }, 503);
+    const target = resolveProviderTarget(base_url, providers ?? []);
+    if (!target) return json({ code: "provider_not_registered", error: "Ce serveur n'est pas enregistré par un administrateur." }, 403);
 
     let custom: Record<string, string>;
     try { custom = parseProviderHeaders(custom_headers); } catch { return json({ error: "En-têtes invalides" }, 400); }
     const key = typeof api_key === "string" ? api_key.trim() : "";
 
-    if (api_type === "gemini") {
-      const endpoint = /\/models\b/.test(models_endpoint ?? "") ? models_endpoint : "/v1beta/models";
-      const url = joinUrl(base_url, endpoint);
-      const res = await fetch(url, { headers: mergeProviderHeaders({ "x-goog-api-key": key }, custom), redirect: "error" });
+    if (target.apiType === "gemini") {
+      const res = await fetch(target.url, { headers: mergeProviderHeaders({ "x-goog-api-key": key }, custom), redirect: "error" });
       const text = await res.text();
       if (!res.ok) {
         console.error(`Gemini models failed [${res.status}]: ${text.slice(0, 500)}`);
@@ -70,25 +62,17 @@ serve(async (req) => {
     }
 
     // Compatible OpenAI : /models avec Bearer token
-    const endpoint = models_endpoint && /models\s*$/.test(models_endpoint) ? models_endpoint : "/models";
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
     if (key) headers.Authorization = `Bearer ${key}`;
-    if (/openrouter\.ai/i.test(base_url)) {
+    if (target.host === "openrouter.ai") {
       headers["HTTP-Referer"] = "https://calorie-capture-clever.lovable.app";
       headers["X-Title"] = "NutriScan";
     }
 
-
-    // GitHub Models : l'ancien hôte Azure est hors service et le catalogue vit
-    // sur une URL dédiée (hors préfixe /inference).
-    const host = parsed.hostname.toLowerCase();
-    const isGitHubModels = host === "models.github.ai" || host === "models.inference.ai.azure.com";
-    const targetUrl = isGitHubModels
-      ? "https://models.github.ai/catalog/models"
-      : joinUrl(base_url, endpoint);
+    const { isGitHubModels } = target;
     if (isGitHubModels) headers["X-GitHub-Api-Version"] = "2022-11-28";
 
-    const res = await fetch(targetUrl, { headers: mergeProviderHeaders(headers, custom), redirect: "error" });
+    const res = await fetch(target.url, { headers: mergeProviderHeaders(headers, custom), redirect: "error" });
     const text = await res.text();
     if (!res.ok) {
       console.error(`Provider models failed [${res.status}]: ${text.slice(0, 500)}`);

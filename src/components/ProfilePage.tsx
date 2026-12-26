@@ -372,7 +372,10 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, initialSubPag
       const { data, error } = await supabase.functions.invoke("coach-goals", {
         body: { profile: profilePayload, prompt: aiPrompt.trim() },
       });
-      if (error) throw error;
+      if (error) {
+        const body = await (error as any).context?.json?.().catch(() => null);
+        throw new Error(typeof body?.error === "string" ? body.error : error.message);
+      }
       if (data?.error) throw new Error(data.error);
       const cal = Math.round(Number(data?.calories) || 0);
       const p = Math.round(Number(data?.proteins) || 0);

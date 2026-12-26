@@ -1,4 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { z } from "npm:zod@3";
+import { authenticate } from "../_shared/auth.ts";
+import { AI_ACCESS_DENIED, hasAppAiAccess } from "../_shared/aiAccess.ts";
+import { buildCoachSystem, buildCoachUserMessage } from "../_shared/coachPrompt.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,8 +10,13 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const DEFAULT_SYSTEM =
-  "Tu es Nutri-Coach, un conseiller expert en nutrition. Sois de bon conseil et encourageant. Si l'utilisateur demande une recette, calcule-la pour qu'elle s'insère parfaitement dans ses calories et macros restantes pour la journée.";
+const Body = z.object({
+  message: z.string().trim().min(1).max(20000),
+  context: z.string().max(60000).optional(),
+  recipe: z.boolean().optional(),
+  // Installed versions send their context here; it is handled as data too.
+  system: z.string().max(60000).optional(),
+});
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -15,14 +24,13 @@ serve(async (req) => {
   }
 
   try {
-    const { system, message } = await req.json();
-
-    if (!message || typeof message !== "string") {
-      return new Response(JSON.stringify({ error: "Message requis" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const caller = await authenticate(req);
+    if (!caller) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (!await hasAppAiAccess(caller.client, caller.userId)) return new Response(JSON.stringify({ error: AI_ACCESS_DENIED }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const parsedBody = Body.safeParse(await req.json().catch(() => null));
+    if (!parsedBody.success) return new Response(JSON.stringify({ error: "Requête invalide", fields: parsedBody.error.flatten().fieldErrors }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { message, context, recipe, system: legacyContext } = parsedBody.data;
+    const wantsRecipe = recipe ?? legacyContext?.includes("recipe-json") ?? false;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
@@ -37,8 +45,8 @@ serve(async (req) => {
       body: JSON.stringify({
         model: MODEL,
         messages: [
-          { role: "system", content: typeof system === "string" && system.trim() ? system : DEFAULT_SYSTEM },
-          { role: "user", content: message },
+          { role: "system", content: buildCoachSystem(wantsRecipe) },
+          { role: "user", content: buildCoachUserMessage(message, context ?? legacyContext) },
         ],
       }),
     });

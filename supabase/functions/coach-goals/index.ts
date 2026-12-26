@@ -1,10 +1,24 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { z } from "npm:zod@3";
+import { authenticate } from "../_shared/auth.ts";
+import { AI_ACCESS_DENIED, hasAppAiAccess } from "../_shared/aiAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
+
+const Value = z.union([z.number(), z.string().max(80)]).nullish();
+const Body = z.object({
+  prompt: z.string().trim().min(1).max(5000),
+  profile: z.object({
+    gender: Value, age: Value, weight_kg: Value, height_cm: Value, body_fat_percent: Value, muscle_mass_kg: Value,
+    activity_level: Value, morphotype: Value, bmr: Value, sport_calories_daily: Value,
+    target_weight_kg: Value, target_body_fat_percent: Value, target_muscle_mass_kg: Value,
+    custom_nutrients: z.array(z.object({ key: z.string().max(60), unit: z.string().max(10) })).max(80).nullish(),
+  }).nullish(),
+});
 
 const SYSTEM_PROMPT = `Tu es un coach nutritionniste expert. À partir du profil utilisateur (anthropométrie, activité, morphotype, objectifs corporels) et de son prompt en langage naturel, calcule des objectifs quotidiens cohérents et personnalisés.
 
@@ -40,12 +54,12 @@ serve(async (req) => {
   }
 
   try {
-    const { profile, prompt } = await req.json();
-
-    if (!prompt || typeof prompt !== "string") {
-      return new Response(JSON.stringify({ error: "Prompt requis" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    const caller = await authenticate(req);
+    if (!caller) return new Response(JSON.stringify({ error: "Non autorisé" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (!await hasAppAiAccess(caller.client, caller.userId)) return new Response(JSON.stringify({ error: AI_ACCESS_DENIED }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const parsedBody = Body.safeParse(await req.json().catch(() => null));
+    if (!parsedBody.success) return new Response(JSON.stringify({ error: "Requête invalide", fields: parsedBody.error.flatten().fieldErrors }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { profile, prompt } = parsedBody.data;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
@@ -66,7 +80,7 @@ serve(async (req) => {
 - Muscle cible: ${profile?.target_muscle_mass_kg ?? "n/a"} kg
 - Nutriments custom déjà suivis: ${
       Array.isArray(profile?.custom_nutrients) && profile.custom_nutrients.length > 0
-        ? profile.custom_nutrients.map((c: any) => `${c.key}(${c.unit})`).join(", ")
+        ? profile.custom_nutrients.map((c) => `${c.key}(${c.unit})`).join(", ")
         : "aucun"
     }
 

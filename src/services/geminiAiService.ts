@@ -11,6 +11,7 @@ import { GEMINI_OUTPUT_TOKENS, GEMINI_RETRY_OUTPUT_TOKENS, parseMealJson, readGe
 // SOURCE UNIQUE DE VÉRITÉ du prompt — partagée avec l'edge function `analyze-meal`.
 import {
   buildSystemContent,
+  buildCustomNutrientsContext,
   buildCloudDetectionSystemContent,
   buildCloudDetectionUserPrompt,
   buildCustomFoodsContext,
@@ -146,8 +147,8 @@ export async function analyzeMealWithGemini({ image, text, custom_foods, custom_
   // ── PROMPT : SOURCE UNIQUE DE VÉRITÉ (identique à l'edge function `analyze-meal`)
   // quel que soit le fournisseur / modèle utilisé pour l'analyse.
   if (detectionOnly && isLocalApiType(apiType)) throw new Error("Le mode hybride cloud exige un fournisseur cloud.");
-  const systemContent = detectionOnly ? buildCloudDetectionSystemContent() : buildSystemContent(NUTRIENTS_STD_LIST, custom_nutrients);
-  const customFoodsContext = buildCustomFoodsContext(custom_foods);
+  const systemContent = detectionOnly ? buildCloudDetectionSystemContent() : buildSystemContent();
+  const customFoodsContext = buildCustomFoodsContext(custom_foods) + buildCustomNutrientsContext(custom_nutrients);
 
   // Détecte le mime type depuis le préfixe data:image/xxx;base64,
   let imageMime = "image/jpeg";

@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-26-security-hardening",
+      "sections": [{ "title": "Sécurité", "items": ["L’accès à l’IA de l’application est vérifié à chaque demande et seul un administrateur peut l’activer ou le retirer.", "La connexion Google n’inscrit plus d’identifiants dans les journaux de l’appareil. Les listes de modèles ne contactent que les fournisseurs enregistrés ; un serveur personnel est joint directement par l’appareil."] }]
+    },
+    {
       "id": "2026-12-26-cloud-fallback-photo-time",
       "sections": [{ "title": "Analyse des repas", "items": ["Sans catalogue téléchargé, le mode hybride cloud utilise automatiquement le cloud standard. Ses étapes ne mentionnent plus Laya-Vision.", "La caméra reprend l’heure de capture et les photos conservent leur date sans remplacement par l’IA. La galerie tolère cinq minutes d’écart EXIF."] }]
     },
