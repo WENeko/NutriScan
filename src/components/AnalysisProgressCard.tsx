@@ -34,6 +34,21 @@ const HYBRID_LABELS: Record<AnalysisMode, Record<RoutingProgressStep, string>> =
   },
 };
 
+const CLOUD_HYBRID_LABELS: Record<AnalysisMode, Record<RoutingProgressStep, string>> = {
+  photo: {
+    preparing: "Envoi au modèle cloud…",
+    vision: "Détection cloud des aliments et portions…",
+    nutrition: "Résolution : bibliothèque → CIQUAL → Open Food Facts…",
+    finalizing: "Création de la fiche repas…",
+  },
+  text: {
+    preparing: "Envoi au modèle cloud…",
+    vision: "Détection cloud des aliments et portions…",
+    nutrition: "Résolution : bibliothèque → CIQUAL → Open Food Facts…",
+    finalizing: "Création de la fiche repas…",
+  },
+};
+
 const STEP_ORDER: RoutingProgressStep[] = ["preparing", "vision", "nutrition", "finalizing"];
 
 interface Props {
@@ -47,8 +62,9 @@ interface Props {
 
 const AnalysisProgressCard: React.FC<Props> = ({ preview, currentStep, modelLabel, isFallback, attempt, mode = "photo" }) => {
   const currentIdx = STEP_ORDER.indexOf(currentStep);
-  const isHybrid = /hybride/i.test(modelLabel);
-  const labels = isHybrid ? HYBRID_LABELS : STEP_LABELS;
+  const isCloudHybrid = /hybride\s+cloud/i.test(modelLabel);
+  const isHybrid = !isCloudHybrid && /hybride/i.test(modelLabel);
+  const labels = isCloudHybrid ? CLOUD_HYBRID_LABELS : isHybrid ? HYBRID_LABELS : STEP_LABELS;
   const steps = STEP_ORDER.map((key) => ({ key, label: labels[mode][key] }));
   const startedAt = useRef(Date.now());
   const [seconds, setSeconds] = useState(0);
@@ -80,7 +96,7 @@ const AnalysisProgressCard: React.FC<Props> = ({ preview, currentStep, modelLabe
       <div className="relative p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-display font-semibold text-sm">
-            {isHybrid ? "Analyse hybride locale" : "Analyse du repas"}
+            {isCloudHybrid ? "Analyse hybride cloud" : isHybrid ? "Analyse hybride locale" : "Analyse du repas"}
           </h3>
           <span className="text-[10px] text-muted-foreground tabular-nums">{seconds}s</span>
         </div>

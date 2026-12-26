@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { galleryMealTimestamp, parseExifLocalDate, parseImageScale } from "./captureScale";
+import { analysisMealTimestamp, galleryMealTimestamp, parseExifLocalDate, parseImageScale } from "./captureScale";
 
 function jpegDate(tag: number, text: string, nested = true) {
   const bytes = new Uint8Array(160);
@@ -39,5 +39,21 @@ describe("gallery local timestamps", () => {
   });
   it("tolerates truncated JPEG metadata", () => {
     expect(parseImageScale(new Uint8Array([255, 216, 255, 225, 255, 255, 0]).buffer).capturedAt).toBeUndefined();
+  });
+});
+describe("photo time protection", () => {
+  it("ignores every AI timestamp on photos", () => {
+    for (const key of ["suggested_timestamp", "timestamp", "meal_timestamp"]) {
+      expect(analysisMealTimestamp({ [key]: "2026-12-25T23:00" }, "photo")).toBeNull();
+    }
+  });
+  it("keeps local textual temporal instructions and rejects invalid ones", () => {
+    expect(analysisMealTimestamp({ suggested_timestamp: "2026-12-25T23:00" }, "text")).toBe("2026-12-25T23:00");
+    expect(analysisMealTimestamp({ suggested_timestamp: "invalid" }, "text")).toBeNull();
+  });
+  it("accepts five minutes EXIF drift across midnight without taking yesterday's file date", () => {
+    const scale = { distanceM: null, focalMm: null, focal35Mm: null, source: "exif" as const, capturedAt: "2026-12-26T00:02" };
+    expect(galleryMealTimestamp(scale, new Date(2026, 11, 25, 12).getTime(), new Date(2026, 11, 25, 23, 59))).toBe("2026-12-26T00:02");
+    expect(galleryMealTimestamp(scale, 0, new Date(2026, 11, 25, 23, 56))).toBeNull();
   });
 });

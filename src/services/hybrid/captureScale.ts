@@ -151,9 +151,19 @@ export function parseExifLocalDate(text: string): string | null {
 }
 
 export function galleryMealTimestamp(scale: CaptureScale | null, lastModified: number, now = new Date()): string | null {
-  if (scale?.capturedAt && new Date(scale.capturedAt).getTime() <= now.getTime()) return scale.capturedAt;
+  if (scale?.capturedAt && new Date(scale.capturedAt).getTime() <= now.getTime() + 5 * 60_000) return scale.capturedAt;
   const date = new Date(lastModified);
   if (!Number.isFinite(date.getTime()) || lastModified <= 0 || lastModified >= now.getTime()) return null;
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Images keep their capture time; only text may provide a temporal instruction. */
+export function analysisMealTimestamp(data: any, mode: "photo" | "text"): string | null {
+  if (mode !== "text") return null;
+  const value = data?.suggested_timestamp || data?.timestamp || data?.meal_timestamp;
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }

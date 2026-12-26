@@ -24,6 +24,7 @@ import { fallbackModelFor } from "@/lib/providerCatalog";
 import { runLocalIntentChat } from "@/services/localAiBridge";
 import { NUTRIENTS_STD_LIST } from "@/utils/nutrition-logic";
 import { HYBRID_LABEL, analyzeMealHybrid, isHybridAvailable } from "@/services/hybridAnalysisService";
+import { hasDownloadedCatalogs } from "@/services/local-db/foodCatalogDb";
 import { CLOUD_HYBRID_LABEL, analyzeMealCloudHybrid } from "@/services/hybrid/cloudHybridService";
 
 export type FeatureKey = "photo" | "text" | "coach" | "recipe";
@@ -237,6 +238,13 @@ export function applyCloudHybridSteps(steps: RoutingStep[], enabled: boolean, fe
     ? { ...s, type: "cloud_hybrid" } : s);
 }
 
+export async function guardCloudHybridCatalogs(steps: RoutingStep[]): Promise<RoutingStep[]> {
+  if (!steps.some((s) => s.type === "cloud_hybrid") || await hasDownloadedCatalogs()) return steps;
+  appLogger.info("AIRouting", "Mode cloud hybride actif sans catalogue local : repli automatique sur le mode cloud standard");
+  return steps.map((s) => s.type === "cloud_hybrid"
+    ? { ...s, type: s.providerId ? "byok" : "edge_function" } : s);
+}
+
 function resolveSteps(ctx: RoutingContext, feature: FeatureKey): RoutingStep[] {
   let steps = ctx.routing.enabled ? ctx.routing[feature] : [];
   if (!steps || steps.length === 0) steps = defaultSteps(ctx);
@@ -370,7 +378,7 @@ export async function executeAIFeatureWithFallback(
   if (!userId) throw new Error("Utilisateur non authentifié.");
 
   const ctx = await loadRoutingContext(userId);
-  const steps = overrideSteps && overrideSteps.length > 0 ? overrideSteps : resolveSteps(ctx, feature);
+  const steps = await guardCloudHybridCatalogs(overrideSteps && overrideSteps.length > 0 ? overrideSteps : resolveSteps(ctx, feature));
 
   if (steps.length === 0) {
     throw new Error(

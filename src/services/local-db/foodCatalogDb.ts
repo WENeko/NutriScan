@@ -1,6 +1,18 @@
+import { Capacitor } from "@capacitor/core";
 import { queryLocalRows } from "@/services/local-db/sqlite-client";
 import { normalizeSearch } from "@/utils/tolerant-search";
 import { scoreCatalogMatch } from "@/utils/trigram-search";
+
+/** Read actual rows, never an installation marker; retry on each analysis. */
+export async function hasDownloadedCatalogs(): Promise<boolean> {
+  if (Capacitor.getPlatform() !== "android") return false;
+  try {
+    return (await queryLocalRows("SELECT 1 FROM food_reference_catalog LIMIT 1")).length > 0;
+  } catch (error) {
+    console.warn("[Catalogues] Lecture indisponible : repli cloud standard", error);
+    return false;
+  }
+}
 
 export interface LocalCatalogRecord {
   id: string;

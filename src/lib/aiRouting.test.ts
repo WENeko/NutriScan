@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyCloudHybridSteps, normalizeRoutingConfig, pruneRoutingConfig, type RoutingConfig, type RoutingStep } from "./aiRouting";
+import { guardCloudHybridCatalogs, applyCloudHybridSteps, normalizeRoutingConfig, pruneRoutingConfig, type RoutingConfig, type RoutingStep } from "./aiRouting";
+
+vi.mock("@/services/local-db/foodCatalogDb", () => ({ hasDownloadedCatalogs: vi.fn() }));
+import { hasDownloadedCatalogs } from "@/services/local-db/foodCatalogDb";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -77,5 +80,18 @@ describe("pruneRoutingConfig (non-destructif)", () => {
     const { config, changed } = pruneRoutingConfig(cfg, ["google", "local"]);
     expect(changed).toBe(false);
     expect(config.photo).toEqual(cascade);
+  });
+});
+describe("catalogue cloud guard", () => {
+  it("restores the exact cloud cascade without a catalogue, including explicit steps", async () => {
+    vi.mocked(hasDownloadedCatalogs).mockResolvedValue(false);
+    const steps = applyCloudHybridSteps(cascade, true, "photo", isCloud);
+    expect(await guardCloudHybridCatalogs(steps)).toEqual(cascade);
+    expect(steps[0].type).toBe("cloud_hybrid");
+  });
+  it("uses hybrid as soon as real catalogue rows exist", async () => {
+    vi.mocked(hasDownloadedCatalogs).mockResolvedValue(true);
+    const steps = applyCloudHybridSteps(cascade, true, "text", isCloud);
+    expect(await guardCloudHybridCatalogs(steps)).toBe(steps);
   });
 });

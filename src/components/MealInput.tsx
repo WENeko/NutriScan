@@ -24,7 +24,7 @@ import { acquireAnalysisWakeLock } from "@/lib/analysisWakeLock";
 import { uploadMealImage } from "@/lib/mealImageUpload";
 import { saveMealPhotoLocally } from "@/services/local-db/local-media";
 import DistanceBadge from "./DistanceBadge";
-import { parseImageScale, galleryMealTimestamp, peekCaptureScale, setCaptureScale, type CaptureScale } from "@/services/hybrid/captureScale";
+import { parseImageScale, galleryMealTimestamp, analysisMealTimestamp, peekCaptureScale, setCaptureScale, type CaptureScale } from "@/services/hybrid/captureScale";
 import NutritionQuality from "./NutritionQuality";
 import WorkoutContextPicker from "./WorkoutContextPicker";
 import { qualityNutrientMeasurements, normalizeSportPreset, type UserPreset, type WorkoutContext } from "@/utils/metabolic-quality";
@@ -357,11 +357,14 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       try { file = await captureImageFile(src); }
       finally { setCapturePending(false); }
       if (!file) return;
-      setCaptureScaleState(peekCaptureScale());
+      const capturedTimestamp = getLocalDateTimeString();
+      const capturedScale = peekCaptureScale();
+      setMealTimestamp(capturedTimestamp);
+      setCaptureScaleState(capturedScale);
       setImageFile(file);
       setPreview(URL.createObjectURL(file));
       setSource("ai");
-      await analyzeImage(file);
+      await analyzeImage(file, capturedTimestamp, capturedScale);
       return;
     }
     setTimeout(() => {
@@ -475,7 +478,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         onProgress: onAnalyzeProgress,
       });
       setRawTextInput(null);
-      handleAIResponse(result, customFoods || []);
+      handleAIResponse(result, customFoods || [], "photo");
       if (resumingQueue.current) setMealTimestamp(timestamp);
       return true;
     } catch (error: any) {
@@ -516,7 +519,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
         onProgress: onAnalyzeProgress,
       });
       setRawTextInput(text);
-      handleAIResponse(result, customFoods || []);
+      handleAIResponse(result, customFoods || [], "text");
       if (resumingQueue.current) setMealTimestamp(timestamp);
       return true;
     } catch (error: any) {
@@ -555,7 +558,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
   useOfflineMealResume({ userId, meals: queuedMeals, online, busy: resumeBusy, resume: resumeQueuedMeal });
 
-  const handleAIResponse = (data: any, customFoods: any[]) => {
+  const handleAIResponse = (data: any, customFoods: any[], analysisMode: "photo" | "text") => {
     setRawAnalysis(JSON.stringify(data));
     setHybridPipeline(data?.pipeline ?? null);
     if (data?._model_used) setModelUsed(data._model_used);
@@ -564,16 +567,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     const extractedMealName = data.meal_name || data.name || "";
     setMealName(extractedMealName);
     
-    // Gérer le timestamp (format ISO ou datetime-local)
-    const timestamp = data.suggested_timestamp || data.timestamp || data.meal_timestamp;
-    if (timestamp) {
-      // Convertir en format datetime-local si nécessaire
-      const date = new Date(timestamp);
-      if (!isNaN(date.getTime())) {
-        const localISO = new Date(date.getTime() - (date.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
-        setMealTimestamp(localISO);
-      }
-    }
+    const suggestedTimestamp = analysisMealTimestamp(data, analysisMode);
+    if (suggestedTimestamp) setMealTimestamp(suggestedTimestamp);
     const customFoodMap = new Map(customFoods.map((f: any) => [f.name.toLowerCase(), f]));
 
     const mapOne = (item: any, cloudHybrid: boolean): MealItem => {

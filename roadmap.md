@@ -188,3 +188,9 @@
 - [ ] Tester normalisation, intégrité et reprise après erreur ; vérifier des sources réelles
 - [ ] Publier les premiers packs — nécessite le lancement GitHub Actions et une distribution publiquement accessible
 - [ ] Brancher ensuite le gestionnaire mobile multi-sources sur le manifeste publié, sans dépendance Cloud
+
+## Corrections analyse — 26 décembre
+- [x] Repli cloud standard sans catalogue, y compris les étapes imposées
+- [x] Étapes cloud séparées de Laya et horodatage photo préservé
+- [x] Tests ciblés (26 réussis) et contrôle navigateur cloud/local/standard
+- [ ] Vérification caméra/galerie native — nouvel APK et téléphone nécessaires
