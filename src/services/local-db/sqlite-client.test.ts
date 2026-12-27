@@ -10,11 +10,12 @@ describe("SQLite migrations", () => {
     await Promise.all([db.init(), db.init()]);
     expect(plugin.open).toHaveBeenCalledTimes(1); expect(plugin.execute).toHaveBeenCalledTimes(1);
     const sql = plugin.execute.mock.calls[0][0].statements;
-    expect(sql).toContain("local_cloud_rows"); expect(sql).toContain("PRAGMA user_version = 3");
+    expect(sql).toContain("local_cloud_rows"); expect(sql).toContain("PRAGMA user_version = 4");
+    expect(sql).toContain("local_meal_feedback"); expect(sql).not.toMatch(/\b(DROP|DELETE)\b/);
     expect(sql).not.toContain("CREATE TABLE IF NOT EXISTS local_profile");
   });
   it("refuses newer schemas without modifying them", async () => {
-    const plugin = native(4); const db = new LocalDatabaseClient(plugin, () => true);
+    const plugin = native(5); const db = new LocalDatabaseClient(plugin, () => true);
     await expect(db.init()).rejects.toThrow("plus récente"); expect(plugin.execute).not.toHaveBeenCalled();
   });
   it("retries initialization after failure, never marking it successful", async () => {

@@ -16,6 +16,9 @@ import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { stdFromPer100, per100FromStd, PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import IntakeRemindersSettings from "./IntakeRemindersSettings";
+import { FoodToleranceBadge } from "./MealFeedbackSheet";
+import { useBiofeedbackAnalysis } from "@/hooks/useBiofeedback";
+import { toleranceOf } from "@/utils/biofeedback";
 
 interface CustomFood {
   id: string;
@@ -381,6 +384,7 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
     toast({ title: "Produit scanné !", description: "Vérifiez les données." });
   };
 
+  const { data: biofeedback } = useBiofeedbackAnalysis(userId);
   const filtered = foods.filter((f) =>
     f.name.toLowerCase().includes(search.toLowerCase()) ||
     (f.brand && f.brand.toLowerCase().includes(search.toLowerCase()))
@@ -785,7 +789,7 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
                 <span className="text-xs font-bold text-primary">✓</span>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold truncate">{food.name}</p>
+                <p className="flex items-center gap-1.5 text-sm font-semibold"><span className="truncate">{food.name}</span><FoodToleranceBadge insight={biofeedback && toleranceOf(biofeedback.insights, food.name)} /></p>
                 {food.brand && <p className="text-[10px] text-muted-foreground">{food.brand}</p>}
                 <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
                   <span>P:{food.proteins_per_100g}g</span>

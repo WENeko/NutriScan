@@ -3,7 +3,7 @@
  * Miroir exact des structures relationnelles pour garantir l'étanchéité hors-ligne.
  */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -245,5 +245,19 @@ CREATE TABLE IF NOT EXISTS food_catalog_country (
 CREATE INDEX IF NOT EXISTS idx_food_catalog_name ON food_reference_catalog(name);
 CREATE INDEX IF NOT EXISTS idx_food_catalog_source ON food_reference_catalog(source_id);
 CREATE INDEX IF NOT EXISTS idx_food_country_food_id ON food_catalog_country(food_id);
+
+CREATE TABLE IF NOT EXISTS local_meal_feedback (
+  meal_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  energy INTEGER,
+  digestive_comfort INTEGER,
+  satiety INTEGER,
+  tags TEXT NOT NULL DEFAULT '[]',
+  workout_close INTEGER NOT NULL DEFAULT 0,
+  poor_sleep INTEGER NOT NULL DEFAULT 0,
+  caffeine INTEGER NOT NULL DEFAULT 0,
+  recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_meal_feedback_user ON local_meal_feedback(user_id);
 
 `;

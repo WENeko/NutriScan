@@ -1,7 +1,7 @@
 export const DASHBOARD_WIDGETS = [
   "cycling", "summary", "input", "budget", "water", "today", "health", "favorites", "history",
 ] as const;
-export const EVOLUTION_WIDGETS = ["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body"] as const;
+export const EVOLUTION_WIDGETS = ["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body", "evo_biofeedback"] as const;
 export const AI_ADMIN_WIDGETS = ["admin_options", "admin_providers", "admin_laya", "admin_vlm", "admin_cascade", "admin_users"] as const;
 export type LayoutSurface = "dashboard" | "evolution" | "ai_admin";
 export type DashboardWidgetId = typeof DASHBOARD_WIDGETS[number] | typeof EVOLUTION_WIDGETS[number] | typeof AI_ADMIN_WIDGETS[number];

@@ -194,3 +194,9 @@
 - [x] Étapes cloud séparées de Laya et horodatage photo préservé
 - [x] Tests ciblés (26 réussis) et contrôle navigateur cloud/local/standard
 - [ ] Vérification caméra/galerie native — nouvel APK et téléphone nécessaires
+
+## Biofeedback après repas — 27 décembre
+- [x] Saisie 1–5, symptômes et contexte depuis la carte du repas, stockage local
+- [x] Associations et badges à partir de 5 repas comparables, rappel facultatif
+- [ ] Tests ciblés et vérification du parcours avec un compte simulé
+- [ ] Valider SQLite, notification et ouverture du repas sur Android — nouvel APK et téléphone nécessaires

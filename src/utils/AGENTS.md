@@ -2,3 +2,4 @@
 - Keep meal splitting and same-day calorie carry in `meal-targets.ts`; share profile preferences through `useMealTargets` and render groups within MealHistory so meal actions retain their state.
 - Derive weekly time/end-of-day markers in `meal-targets.ts` from the existing dated budget, interpolating the active local meal slot with its configured carry; without meal targets use elapsed local clock time, never rewrite goals.
 - Weekly check-in proposals stay pure in `weekly-checkin.ts` (proteins kept, fats ≥0.8 g/kg, carbs absorb ±300 kcal max) and apply only on explicit Accept, writing goals_history source `checkin`.
+- Keep feedback associations pure in `biofeedback.ts`: enforce the minimum occurrences, drop confounded meals per signal and require a comparison group, so chance patterns are never shown as findings.

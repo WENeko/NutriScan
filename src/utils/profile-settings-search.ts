@@ -24,6 +24,7 @@ export const SETTINGS_SEARCH = [
   { page: "health", label: "Santé Connect & Sources de données", terms: "autorisations permissions lecture ecriture applications approuvees historique sportif" },
   { page: "settings", label: "Mises à jour", terms: "version apk installation nouveautes" },
   { page: "settings", label: "Rappels de prises", terms: "complements medicaments gelules dosage notifications horaires" },
+  { page: "settings", label: "Rappel de ressenti", terms: "biofeedback energie digestion satiete notification repas" },
   { page: "settings", label: "Rappel de pesée", terms: "poids frequence jour heure notification" },
   { page: "settings", label: "Thème d'affichage", terms: "clair sombre systeme mode nuit" },
   { page: "settings", label: "Couleurs de l'application", terms: "personnalisation palette theme" },

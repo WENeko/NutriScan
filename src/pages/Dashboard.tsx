@@ -19,6 +19,8 @@ import { calculateDailyQuality, qualityInputFromMeal, qualityNutrientMeasurement
 import CircularProgress from "@/components/CircularProgress";
 import MealInput from "@/components/MealInput";
 import MealHistory from "@/components/MealHistory";
+import MealFeedbackSheet from "@/components/MealFeedbackSheet";
+import { useFeedbackReminderSync } from "@/hooks/useFeedbackReminderSync";
 import MealTargetsSettings from "@/components/MealTargetsSettings";
 import { useMealTargets } from "@/hooks/useMealTargets";
 import { weeklyBudgetMarkers } from "@/utils/meal-targets";
@@ -630,6 +632,8 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     }, [showDataSources, showFavorites, activeTab]),
   );
 
+  useFeedbackReminderSync(userId, allMeals);
+
   const handleMealDeleted = useCallback((mealId: string) => {
     setTodayMeals((prev) => {
       const removed = prev.find((m) => m.id === mealId);
@@ -723,6 +727,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     <TooltipProvider>
     <UpdateDialog /><UpdateAvailableDialog />
     <WorkoutAutoClassification userId={userId} />
+    <MealFeedbackSheet userId={userId} meals={allMeals} />
     {showOnboarding && (
       <OnboardingFlow
         userId={userId}

@@ -33,6 +33,10 @@ import NumericInput from "./NumericInput";
 import NutritionQuality, { QualityBadge } from "./NutritionQuality";
 import WorkoutContextPicker, { WORKOUT_LABELS } from "./WorkoutContextPicker";
 import DistanceBadge from "./DistanceBadge";
+import { FoodToleranceBadge, MealFeedbackPill } from "./MealFeedbackSheet";
+import { useBiofeedbackAnalysis, useMealFeedback } from "@/hooks/useBiofeedback";
+import { deleteMealFeedback, FEEDBACK_CHANGED } from "@/services/mealFeedback";
+import { toleranceOf } from "@/utils/biofeedback";
 import { scaleForDistance } from "@/services/portionScaling";
 import MealMicros from "./MealMicros";
 import { type MicroGoals } from "@/lib/micro-goals";
@@ -220,6 +224,9 @@ const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRe
   // Expand (read-only) ingredient list state
   const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
   const [expandedItems, setExpandedItems] = useState<Record<string, MealItem[]>>({});
+  const { data: mealFeedback } = useMealFeedback(userId);
+  const feedbackByMeal = useMemo(() => new Map((mealFeedback ?? []).map((f) => [f.meal_id, f])), [mealFeedback]);
+  const { data: biofeedback } = useBiofeedbackAnalysis(userId, expandedMealId !== null);
   // Add ingredient state
   const [addMode, setAddMode] = useState<AddMode | null>(null);
   const [addTextInput, setAddTextInput] = useState("");
@@ -345,6 +352,7 @@ const [searchQuery, setSearchQuery] = useState("");
       const { error } = await supabase.from("meals").delete().eq("id", mealId);
       if (error) throw error;
       void deleteMealFromHealthConnect(mealId, ts).catch(() => {});
+      void deleteMealFeedback(userId, mealId).catch(() => console.warn("Ressenti du repas supprimé non effacé."));
       toast({ title: "Repas supprimé" });
       onRefresh();
     } catch (error: any) {
@@ -906,6 +914,7 @@ const [searchQuery, setSearchQuery] = useState("");
           currentEditItems as any,
         ).catch(() => {});
 
+        window.dispatchEvent(new Event(FEEDBACK_CHANGED));
         onRefresh();
       } catch (error: any) {
         toast({ title: "Erreur", description: error.message, variant: "destructive" });
@@ -1077,8 +1086,9 @@ const [searchQuery, setSearchQuery] = useState("");
         </div>
 
         {/* Ligne IQM compacte intégrée par défaut dans la carte */}
-        <div className="pt-1 border-t border-border/40" onClick={(e) => e.stopPropagation()}>
+        <div className="pt-1 border-t border-border/40 flex flex-wrap items-center justify-between gap-x-2 gap-y-1" onClick={(e) => e.stopPropagation()}>
           <QualityBadge {...mealQuality} />
+          {(meal as any).source !== "intake" && <MealFeedbackPill mealId={meal.id} feedback={feedbackByMeal.get(meal.id)} />}
         </div>
 
         <AiBadges model={meal.model_used} confidence={meal.confidence_score} />
@@ -1096,6 +1106,7 @@ const [searchQuery, setSearchQuery] = useState("");
                   <span className="font-medium">{it.name}</span>
                   {it.quantity && <span className="text-muted-foreground"> · {it.quantity}</span>}
                 </span>
+                <FoodToleranceBadge insight={biofeedback && toleranceOf(biofeedback.insights, it.name)} />
                 <div className="flex items-center gap-2 flex-shrink-0 font-medium">
                   <span style={{ color: MACRO_COLORS.calorie }}>{Math.round(it.calories || 0)}kcal</span>
                   <span style={{ color: MACRO_COLORS.protein }}>P{Math.round(it.proteins || 0)}</span>
