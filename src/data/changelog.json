@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-28-weekly-checkin-mobile",
+      "sections": [{ "title": "Bilan hebdomadaire", "items": ["Les choix sportifs s’empilent sur mobile et restent lisibles sans déborder. Une croix permet de fermer le bilan ; sans ajustement proposé, le bouton indique « Compris »."] }]
+    },
+    {
       "id": "2026-12-27-meal-biofeedback",
       "sections": [{ "title": "Ressenti après repas", "items": ["Notez énergie, confort digestif et satiété de 1 à 5 depuis la carte d’un repas, avec symptômes et contexte facultatifs (séance, mauvais sommeil, caféine). Les données restent sur l’appareil.", "Évolution compare vos aliments et affiche un repère de tolérance seulement à partir de cinq repas comparables, hors ligne.", "Un rappel 1 h 30 après le repas est disponible sur Android ; il est désactivé par défaut."] }]
     },

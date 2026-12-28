@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { format, startOfWeek } from "date-fns";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { toast } from "sonner";
@@ -60,7 +60,10 @@ export default function WeeklyCheckinCard({ userId, weightKg, goals, onApplied, 
   );
   return (
     <section className="bg-card rounded-2xl p-4 shadow-card mb-3 space-y-3">
-      <div className="flex items-center gap-2"><ClipboardCheck className="w-4 h-4 text-primary" /><h2 className="font-display font-semibold text-base">Bilan hebdo prêt</h2></div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2"><ClipboardCheck className="w-4 h-4 text-primary" /><h2 className="font-display font-semibold text-base">Bilan hebdo prêt</h2></div>
+        <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 -mt-2 shrink-0" onClick={close} disabled={busy} aria-label="Fermer le bilan hebdomadaire"><X className="h-4 w-4" /></Button>
+      </div>
       {ts?.kind === "missing" && <div className="text-sm rounded-lg bg-muted p-2 space-y-2"><p>⚠️ Phase {LABELS[goalType]} sans cible de {what} : la définir permet de savoir quand stabiliser.</p>{onSetTarget && <Button size="sm" variant="outline" onClick={onSetTarget}>Définir ma cible</Button>}</div>}
       {ts?.kind === "progress" && <p className="text-sm">🎯 Encore {ts.remaining} {ts.metric === "fat" ? "%" : "kg"} de {what} avant l'objectif.</p>}
       {reached && <p className="text-sm font-medium text-primary">🎉 Cible de {what} atteinte ! Proposition : passer en maintien.</p>}
@@ -72,11 +75,11 @@ export default function WeeklyCheckinCard({ userId, weightKg, goals, onApplied, 
           <p className="text-muted-foreground">
             Écart constaté : s'agit-il d'un aléa ponctuel (reprise de votre cadence) ou de votre nouveau rythme habituel ?
           </p>
-          <div className="flex gap-2 pt-1">
-            <Button size="sm" variant={sportChoice === "keep" ? "default" : "outline"} className="flex-1 text-xs h-8" onClick={() => setSportChoice("keep")}>
+          <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+            <Button size="sm" variant={sportChoice === "keep" ? "default" : "outline"} className="w-full flex-1 text-xs h-auto min-h-9 whitespace-normal leading-tight py-2 sm:w-auto" onClick={() => setSportChoice("keep")}>
               Aléa ponctuel (cadence habituelle)
             </Button>
-            <Button size="sm" variant={sportChoice === "adjust" ? "default" : "outline"} className="flex-1 text-xs h-8" onClick={() => setSportChoice("adjust")}>
+            <Button size="sm" variant={sportChoice === "adjust" ? "default" : "outline"} className="w-full flex-1 text-xs h-auto min-h-9 whitespace-normal leading-tight py-2 sm:w-auto" onClick={() => setSportChoice("adjust")}>
               Nouveau rythme (ajuster)
             </Button>
           </div>
@@ -93,7 +96,7 @@ export default function WeeklyCheckinCard({ userId, weightKg, goals, onApplied, 
       </div></>}
       <div className="flex gap-2">
         {p && <Button className="flex-1" onClick={accept} disabled={busy}>{reached ? "Passer en maintien" : "Accepter"}</Button>}
-        <Button variant="outline" className="flex-1" onClick={close} disabled={busy}>Ignorer</Button>
+        <Button variant="outline" className="flex-1" onClick={close} disabled={busy}>{p ? "Ignorer" : "Compris"}</Button>
       </div>
     </section>
   );
