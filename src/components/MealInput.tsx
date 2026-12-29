@@ -1340,7 +1340,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
                 className="p-2.5 rounded-xl border border-dashed border-primary/30 text-primary hover:border-primary/60"
                 title="Scanner un code-barres"
               >
-                <ScanBarcode className="w-4 h-4" />
+                <HybridScanIcon className="w-4 h-4" />
               </button>
             </div>
           )}
