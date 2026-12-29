@@ -99,7 +99,7 @@ export function buildCatalogSearch(
                 WHERE c.food_id = f.id AND c.country = ?
               )
             )
-          ORDER BY length(f.name) LIMIT ?`,
+          ORDER BY (CASE WHEN f.source_id = 6 THEN 1 ELSE 0 END), length(f.name) LIMIT ?`,
     params: [...tokens.map((t) => `%${t}%`), `%${raw}%`, country.toUpperCase(), limit],
   };
 }
@@ -133,7 +133,7 @@ export function buildFallbackSearch(
                 WHERE c.food_id = f.id AND c.country = ?
               )
             )
-          ORDER BY length(f.name) LIMIT ?`,
+          ORDER BY (CASE WHEN f.source_id = 6 THEN 1 ELSE 0 END), length(f.name) LIMIT ?`,
     params: [...stems.map((s) => `%${s}%`), country.toUpperCase(), limit],
   };
 }
@@ -207,7 +207,13 @@ export async function searchLocalFoodCatalog(
       }),
     }));
 
-    scored.sort((a, b) => b.score - a.score);
+    scored.sort((a, b) => {
+      // Priorité aux bases officielles (CIQUAL, FSVO, USDA, FCÉN...) devant Open Food Facts (source_id = 6)
+      const aIsOff = a.row.source_id === 6 ? 1 : 0;
+      const bIsOff = b.row.source_id === 6 ? 1 : 0;
+      if (aIsOff !== bIsOff) return aIsOff - bIsOff;
+      return b.score - a.score;
+    });
 
     return scored.slice(0, limit).map(({ row: r }) => {
       let extra: Record<string, number> = {};
