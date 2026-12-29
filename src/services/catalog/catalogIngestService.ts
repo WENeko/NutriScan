@@ -30,8 +30,21 @@ export async function ensureCompactCatalogSchema(): Promise<void> {
       const columns = await queryLocalRows<{ name?: string; NAME?: string }>("PRAGMA table_info(food_reference_catalog)");
       const hasSourceId = columns.some((c) => String(c.name ?? c.NAME ?? "").trim().toLowerCase() === "source_id");
       if (columns.length > 0 && !hasSourceId) {
-        // Vérifier par SQL plutôt que conclure à un ancien format sur une réponse ambiguë.
-        await queryLocalRows("SELECT source_id, energy_kcal, proteins_g, carbs_g, fat_g, fiber_g, sodium_mg, extra_blob FROM food_reference_catalog LIMIT 0");
+        // Si PRAGMA ne trouve pas source_id, vérifier si la colonne existe réellement
+        let reallyHasSourceId = false;
+        try {
+          await queryLocalRows("SELECT source_id FROM food_reference_catalog LIMIT 0");
+          reallyHasSourceId = true;
+        } catch {
+          reallyHasSourceId = false;
+        }
+        
+        if (!reallyHasSourceId) {
+          // L'ancienne table (v2026.12.20 ou antérieure) utilise un schéma incompatible sans source_id.
+          // On purge l'ancien cache pour que le CREATE TABLE ci-dessous crée le schéma compact.
+          await executeLocalSql("DROP TABLE IF EXISTS food_reference_catalog");
+          await executeLocalSql("DROP TABLE IF EXISTS food_catalog_country");
+        }
       }
       await executeLocalSql(`
         CREATE TABLE IF NOT EXISTS food_reference_catalog (
