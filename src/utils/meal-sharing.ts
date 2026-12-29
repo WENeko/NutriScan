@@ -107,7 +107,6 @@ function fromBase64Url(str: string): Uint8Array {
 }
 
 async function deflateBytes(input: Uint8Array): Promise<Uint8Array> {
-async function deflateBytes(input: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([input]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   const buffer = await new Response(stream).arrayBuffer();
   return new Uint8Array(buffer);
