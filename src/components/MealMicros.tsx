@@ -33,6 +33,7 @@ const MicroInfoBubble: React.FC<{ info: string; id: string }> = ({ info, id }) =
 };
 
 const SOURCE_LABELS: Record<string, string> = {
+  shared: "Repas partagé",
   library: "Bibliothèque",
   reference: "Référence",
   openfoodfacts: "OFF",

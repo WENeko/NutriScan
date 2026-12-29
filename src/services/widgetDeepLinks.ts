@@ -6,6 +6,7 @@ import { App } from "@capacitor/app";
  *  - nutriscan://scan?source=gallery
  *  - nutriscan://quicklog?meal_id=<uuid>
  *  - nutriscan://dashboard
+ *  - nutriscan://meal#<repas partagé>, ou un fichier .nutrimeal (content://)
  */
 
 export type WidgetIntent =
@@ -13,6 +14,8 @@ export type WidgetIntent =
   | { type: "barcode" }
   | { type: "water"; amountMl: 250 }
   | { type: "quicklog"; mealId: string }
+  | { type: "meal"; raw: string }
+  | { type: "mealFile"; uri: string }
   | { type: "dashboard" };
 
 export const WIDGET_INTENT_EVENT = "nutriscan:widget-intent";
@@ -22,9 +25,11 @@ let pendingIntent: WidgetIntent | null = null;
 
 export function parseWidgetUrl(url: string): WidgetIntent | null {
   try {
+    if (/^(content|file):\/\//.test(url)) return { type: "mealFile", uri: url };
     if (!url.startsWith("nutriscan://")) return null;
     const u = new URL(url);
     const host = u.host || u.pathname.replace(/\//g, "");
+    if (host === "meal") return u.hash.length > 1 ? { type: "meal", raw: url } : null;
     if (host === "barcode") return { type: "barcode" };
     if (host === "water") return { type: "water", amountMl: 250 };
     if (host === "scan") {
@@ -46,6 +51,9 @@ function emit(intent: WidgetIntent) {
   pendingIntent = intent;
   window.dispatchEvent(new CustomEvent(WIDGET_INTENT_EVENT, { detail: intent }));
 }
+
+/** Scanner, collage et fichiers passent par la même fiche d'import. */
+export const openSharedMeal = (raw: string) => emit({ type: "meal", raw });
 
 /** Consomme l'intent en attente (utilisé au montage du Dashboard). */
 export function consumePendingIntent(): WidgetIntent | null {

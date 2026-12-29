@@ -5,9 +5,11 @@ import { createClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Camera, Loader2, Check, X, Pencil, MessageSquareText, ScanBarcode, Plus, Clock, ImageIcon, Minus, Download } from "lucide-react";
+import { Camera, Loader2, Check, X, Pencil, MessageSquareText, ClipboardPaste, Plus, Clock, ImageIcon, Minus, Download } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import BarcodeScanner from "./BarcodeScanner";
+import HybridScanIcon from "./HybridScanIcon";
+import MealPastePanel from "./MealPastePanel";
 import { Capacitor } from "@capacitor/core";
 import { captureImageFile } from "@/lib/nativeCamera";
 import NumericInput from "./NumericInput";
@@ -193,7 +195,7 @@ interface MealInputProps {
   onPrefillConsumed?: () => void;
 }
 
-type InputMode = "image" | "text" | "barcode";
+type InputMode = "image" | "text" | "barcode" | "paste";
 
 async function compressImageForAI(file: File, maxDim = 1200, quality = 0.8): Promise<string> {
   return new Promise((resolve) => {
@@ -975,7 +977,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const tabs: { id: InputMode; label: string; icon: React.ReactNode }[] = [
     { id: "image", label: "Photo", icon: <Camera className="w-4 h-4" /> },
     { id: "text", label: "Texte", icon: <MessageSquareText className="w-4 h-4" /> },
-    { id: "barcode", label: "Code-barres", icon: <ScanBarcode className="w-4 h-4" /> },
+    { id: "barcode", label: "Scanner", icon: <HybridScanIcon className="w-4 h-4" /> },
+    { id: "paste", label: "Coller", icon: <ClipboardPaste className="w-4 h-4" /> },
   ];
 
   return (
@@ -1027,13 +1030,13 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       </div>
 
       {!hasResults && (
-        <div className="flex rounded-xl bg-muted p-1 gap-1">
+        <div className="flex overflow-x-auto rounded-xl bg-muted p-1 gap-1">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               disabled={analyzing}
               onClick={() => setMode(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex-1 shrink-0 min-h-11 flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-semibold transition-all ${
                 mode === tab.id ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -1120,6 +1123,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           </Button>
         </div>
       )}
+
+      {mode === "paste" && !hasResults && <MealPastePanel />}
 
       {mode === "barcode" && !hasResults && (
         <BarcodeScanner onProductFound={handleBarcodeProduct} />

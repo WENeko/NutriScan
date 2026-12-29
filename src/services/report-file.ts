@@ -37,15 +37,15 @@ export function canShareReportFiles() {
 }
 
 /** Sharing is explicit and never a silent fallback for a download. */
-export async function shareReportFile(blob: Blob, filename: string) {
+export async function shareReportFile(blob: Blob, filename: string, title = "Bilan NutriScan", dialogTitle = "Partager le bilan") {
   try {
     if (Capacitor.isNativePlatform()) {
       const { uri } = await cacheReport(blob, filename);
-      await Share.share({ title: "Bilan NutriScan", files: [uri], dialogTitle: "Partager le bilan" });
+      await Share.share({ title, files: [uri], dialogTitle });
     } else {
       const file = new File([blob], filename, { type: blob.type });
       if (!navigator.canShare?.({ files: [file] })) throw new Error("Partage indisponible");
-      await navigator.share({ files: [file], title: "Bilan NutriScan" });
+      await navigator.share({ files: [file], title });
     }
   } catch (e) {
     if ((e as DOMException).name !== "AbortError") throw e;

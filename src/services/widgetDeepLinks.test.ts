@@ -10,6 +10,10 @@ describe("Android shortcuts", () => {
   it("opens the meal camera", () => {
     expect(parseWidgetUrl("nutriscan://scan?source=camera")).toEqual({ type: "scan", source: "camera" });
   });
+  it("opens a shared meal link and a received meal file", () => {
+    expect(parseWidgetUrl("nutriscan://meal#AbC-_9")).toEqual({ type: "meal", raw: "nutriscan://meal#AbC-_9" });
+    expect(parseWidgetUrl("content://com.whatsapp/1")).toEqual({ type: "mealFile", uri: "content://com.whatsapp/1" });
+  });
   it("opens the barcode scanner", () => {
     expect(parseWidgetUrl("nutriscan://barcode")).toEqual({ type: "barcode" });
   });

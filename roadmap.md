@@ -200,3 +200,7 @@
 - [x] Associations et badges à partir de 5 repas comparables, rappel facultatif
 - [ ] Tests ciblés et vérification du parcours avec un compte simulé
 - [ ] Valider SQLite, notification et ouverture du repas sur Android — nouvel APK et téléphone nécessaires
+
+## Partage de repas hors ligne — 29 décembre
+- [x] Format compressé, garde-fous et tests ; partage QR, texte et fichier ; import scanner, collage, lien et fichier
+- [ ] Caméra, WhatsApp et ouverture de fichier sur Android — nouvel APK et téléphone nécessaires

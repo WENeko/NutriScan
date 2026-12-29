@@ -19,6 +19,8 @@ import { calculateDailyQuality, qualityInputFromMeal, qualityNutrientMeasurement
 import CircularProgress from "@/components/CircularProgress";
 import MealInput from "@/components/MealInput";
 import MealHistory from "@/components/MealHistory";
+import MealImportSheet from "@/components/MealImportSheet";
+import { readMealFile } from "@/services/mealSharing";
 import MealFeedbackSheet from "@/components/MealFeedbackSheet";
 import { useFeedbackReminderSync } from "@/hooks/useFeedbackReminderSync";
 import MealTargetsSettings from "@/components/MealTargetsSettings";
@@ -566,7 +568,15 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
   }, [todayTotals, goals, favoriteMeals, colorsVersion, userId]);
 
   // ---- Widgets : deep links (caméra / galerie / quick log / dashboard) ----
+  const [sharedMeal, setSharedMeal] = useState<string | null>(null);
+  const closeSharedMeal = useCallback(() => setSharedMeal(null), []);
   const handleWidgetIntent = useCallback(async (intent: WidgetIntent) => {
+    if (intent.type === "meal") { setSharedMeal(intent.raw); return; }
+    if (intent.type === "mealFile") {
+      try { setSharedMeal(await readMealFile(intent.uri)); }
+      catch (e) { toast({ title: "Fichier non importé", description: (e as Error).message, variant: "destructive" }); }
+      return;
+    }
     if (intent.type === "dashboard") {
       setActiveTab("dashboard");
       return;
@@ -727,6 +737,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
     <TooltipProvider>
     <UpdateDialog /><UpdateAvailableDialog />
     <WorkoutAutoClassification userId={userId} />
+    {sharedMeal && <MealImportSheet userId={userId} raw={sharedMeal} onClose={closeSharedMeal} onSaved={fetchData} />}
     <MealFeedbackSheet userId={userId} meals={allMeals} />
     {showOnboarding && (
       <OnboardingFlow

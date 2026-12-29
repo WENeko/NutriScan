@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { Loader2, ScanBarcode, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
+import HybridScanIcon from "./HybridScanIcon";
+import { openSharedMeal } from "@/services/widgetDeepLinks";
+import { extractSharedMealToken } from "@/utils/meal-sharing";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import NumericInput from "./NumericInput";
@@ -44,11 +47,17 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
       scannerRef.current = scanner;
       await scanner.start(
         { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 150 } },
+        // Cadre entier : un QR de repas est trop dense pour une fenêtre réduite.
+        { fps: 10 },
         async (decodedText) => {
           await scanner.stop();
           scannerRef.current = null;
           setScanning(false);
+          if (extractSharedMealToken(decodedText)) { openSharedMeal(decodedText); return; }
+          if (!/^\d{6,14}$/.test(decodedText)) {
+            toast({ title: "Code non reconnu", description: "Scannez un code-barres produit ou un QR code de repas NutriScan." });
+            return;
+          }
           await lookupBarcode(decodedText);
         },
         () => {}
@@ -208,9 +217,9 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
           className="w-full h-40 rounded-2xl border-2 border-dashed border-primary/30 bg-accent/50 flex flex-col items-center justify-center gap-3 hover:border-primary/60 transition-colors active:scale-[0.98]"
         >
           <div className="w-14 h-14 rounded-full nutri-gradient flex items-center justify-center">
-            <ScanBarcode className="w-7 h-7 text-primary-foreground" />
+            <HybridScanIcon className="w-7 h-7 text-primary-foreground" />
           </div>
-          <span className="text-sm font-semibold text-primary">Scanner un code-barres</span>
+          <span className="text-sm font-semibold text-primary">Code-barres ou QR de repas</span>
         </button>
       ) : (
         <Button onClick={stopScanner} variant="outline" className="w-full rounded-xl">

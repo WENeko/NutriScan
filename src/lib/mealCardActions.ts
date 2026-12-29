@@ -5,13 +5,14 @@
  */
 import { useEffect, useState } from "react";
 
-export type MealAction = "duplicate" | "favorite" | "reevaluate" | "edit" | "delete";
+export type MealAction = "duplicate" | "favorite" | "reevaluate" | "edit" | "share" | "delete";
 
 export const MEAL_ACTIONS: { value: MealAction; label: string; emoji: string }[] = [
   { value: "duplicate", label: "Dupliquer", emoji: "📋" },
   { value: "favorite", label: "Favoris", emoji: "❤️" },
   { value: "reevaluate", label: "Réévaluer par l'IA", emoji: "🪄" },
   { value: "edit", label: "Éditer", emoji: "✏️" },
+  { value: "share", label: "Partager le repas", emoji: "📤" },
   { value: "delete", label: "Supprimer", emoji: "🗑️" },
 ];
 

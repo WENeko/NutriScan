@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { format, isToday, isYesterday, isThisWeek, isThisMonth, isThisYear, startOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical } from "lucide-react";
+import { Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical, Share2 } from "lucide-react";
 import { MEAL_ACTIONS, useMealQuickActions } from "@/lib/mealCardActions";
 import { matchesSearch } from "@/utils/tolerant-search";
 
+import MealShareModal from "./MealShareModal";
 import ReevaluateMealDialog from "./ReevaluateMealDialog";
 import {
   DropdownMenu,
@@ -246,6 +247,8 @@ const [searchQuery, setSearchQuery] = useState("");
     void getLocalMealPhotoUrls(ids).then((photos) => { if (active) setLocalPhotos(photos); });
     return () => { active = false; };
   }, [meals]);
+  const [sharingMeal, setSharingMeal] = useState<Meal | null>(null);
+  const closeShare = React.useCallback(() => setSharingMeal(null), []);
   const [reevaluatingMeal, setReevaluatingMeal] = useState<Meal | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletedMealIds, setDeletedMealIds] = useState<Set<string>>(new Set());
@@ -1012,6 +1015,12 @@ const [searchQuery, setSearchQuery] = useState("");
                         <Pencil className="w-4 h-4 text-muted-foreground" />
                       </button>
                     );
+                  case "share":
+                    return (
+                      <button key={action} onClick={(e) => { e.stopPropagation(); setSharingMeal(meal); }} className="p-1.5 rounded-lg hover:bg-accent transition-colors" title="Partager le repas" aria-label="Partager le repas">
+                        <Share2 className="w-4 h-4 text-muted-foreground" />
+                      </button>
+                    );
                   case "delete":
                     return (
                       <button key={action} onClick={(e) => { e.stopPropagation(); setPendingDeleteId(meal.id); }} className="p-1.5 rounded-lg hover:bg-accent transition-colors" title="Supprimer" aria-label="Supprimer">
@@ -1060,6 +1069,12 @@ const [searchQuery, setSearchQuery] = useState("");
                           return (
                             <DropdownMenuItem key={action} onSelect={() => duplicateMeal(meal.id)}>
                               <Copy className="w-4 h-4 mr-2" /> Dupliquer
+                            </DropdownMenuItem>
+                          );
+                        case "share":
+                          return (
+                            <DropdownMenuItem key={action} onSelect={() => setSharingMeal(meal)}>
+                              <Share2 className="w-4 h-4 mr-2" /> Partager le repas
                             </DropdownMenuItem>
                           );
                         case "delete":
@@ -1349,6 +1364,8 @@ const [searchQuery, setSearchQuery] = useState("");
           />
         </div>
       )}
+
+      {sharingMeal && <MealShareModal meal={sharingMeal} customDefs={customDefs} onClose={closeShare} />}
 
       {reevaluatingMeal && (
         <ReevaluateMealDialog

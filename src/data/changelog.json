@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-29-offline-meal-sharing",
+      "sections": [{ "title": "Partage de repas", "items": ["Partagez un repas depuis son menu, sans connexion : QR code, message à envoyer ou fichier .nutrimeal. Ingrédients, macros et micronutriments, y compris personnalisés, sont inclus.", "Importez-le avec le scanner, le nouvel onglet « Coller » ou un fichier. Ajustez la portion de 25 à 250 %, les poids et l’heure avant l’enregistrement ; les nutriments personnalisés que vous ne suivez pas sont ignorés."] }]
+    },
+    {
       "id": "2026-12-28-weekly-checkin-mobile",
       "sections": [{ "title": "Bilan hebdomadaire", "items": ["Les choix sportifs s’empilent sur mobile et restent lisibles sans déborder. Une croix permet de fermer le bilan ; sans ajustement proposé, le bouton indique « Compris »."] }]
     },

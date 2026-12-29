@@ -71,6 +71,7 @@ interface SaveMealParams {
     raw_ai_analysis?: string | null;
     raw_text_input?: string | null;
     is_confirmed?: boolean;
+    is_favorite?: boolean;
     source?: string;
     model_used?: string | null;
     confidence_score?: number | null;
@@ -180,7 +181,7 @@ export const saveMealWithDualWrite = async ({ userId, mealData, items, stableId,
   const localMeal = {
     id: mealId,
     ...baseMeal,
-    is_favorite: false,
+    is_favorite: mealData.is_favorite ?? false,
     created_at: nowIso,
     updated_at: nowIso,
   };

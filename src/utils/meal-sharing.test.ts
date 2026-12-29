@@ -3,6 +3,8 @@ import {
   encodeSharedMeal,
   decodeSharedMealInput,
   scaleSharedMeal,
+  resizeSharedItem,
+  buildSharedMealFromRows,
   extractSharedMealToken,
   MealShareError,
   QR_CHAR_LIMIT,
@@ -12,7 +14,7 @@ import {
 const sampleMeal: SharedMealV1 = {
   v: 1,
   name: "Poulet riz brocolis",
-  peri_workout: "post",
+  peri_workout: "post_workout",
   custom_defs: [
     { key: "creatine_g", label: "Créatine", unit: "g" },
     { key: "choline_mg", label: "Choline", unit: "mg" },
@@ -53,7 +55,7 @@ describe("meal-sharing", () => {
     const { meal, ignoredCustomKeys } = await decodeSharedMealInput(encoded.fullText, ["creatine_g", "choline_mg"]);
     expect(ignoredCustomKeys).toEqual([]);
     expect(meal.name).toBe("Poulet riz brocolis");
-    expect(meal.peri_workout).toBe("post");
+    expect(meal.peri_workout).toBe("post_workout");
     expect(meal.items).toHaveLength(2);
     expect(meal.items[0]!.nutrients_std.vitamin_b12_mcg).toBe(0.6);
     expect(meal.items[0]!.nutrients_custom?.creatine_g).toBe(0.8);
@@ -108,6 +110,15 @@ describe("meal-sharing", () => {
     // Clamps out-of-range portions to [25, 250]
     expect(scaleSharedMeal(sampleMeal, 10).portionPct).toBe(25);
     expect(scaleSharedMeal(sampleMeal, 400).portionPct).toBe(250);
+  });
+
+  it("keeps tiny and zero micros, leaves unknown ones absent, and resizes one ingredient", async () => {
+    const built = buildSharedMealFromRows({ meal_name: "Œuf" }, [{ name: "Œuf", quantity: "50", calories: 70, proteins: 6, carbs: 0, fats: 5,
+      nutrients_std: { vitamin_b12_mcg: 0.04, fiber: 0, iron_mg: null }, nutrients_custom: {} }]);
+    const { meal } = await decodeSharedMealInput((await encodeSharedMeal(built)).uri, []);
+    expect(meal.items[0]!.nutrients_std).toEqual({ vitamin_b12_mcg: 0.04, fiber: 0 });
+    const resized = scaleSharedMeal({ ...meal, items: [resizeSharedItem(meal.items[0]!, 100)] }, 50);
+    expect(resized.items[0]).toMatchObject({ weight_g: 50, calories: 70, proteins: 6 });
   });
 
   it("flags exceedsQrLimit when encoded payload crosses the 2000-char threshold", async () => {

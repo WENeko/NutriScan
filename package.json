@@ -19,6 +19,7 @@
     "@capacitor/browser": "^8.0.0",
     "@capacitor/camera": "^8.2.2",
     "@capacitor/cli": "^8.2.0",
+    "@capacitor/clipboard": "^8",
     "@capacitor/core": "^8.0.0",
     "@capacitor/filesystem": "^8",
     "@capacitor/local-notifications": "^8.0.0",

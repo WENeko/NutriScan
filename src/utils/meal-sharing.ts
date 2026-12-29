@@ -182,6 +182,13 @@ async function inflateGuarded(compressed: Uint8Array): Promise<Uint8Array> {
 }
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
+/** Micros can be tiny (B12, D): one decimal would erase them. */
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const known = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
 
 export function computeMealTotals(items: SharedMealItem[]) {
   return items.reduce(
@@ -195,6 +202,19 @@ export function computeMealTotals(items: SharedMealItem[]) {
   );
 }
 
+/** Unrounded resize of one ingredient; scaleSharedMeal does the final rounding. */
+export function resizeSharedItem(it: SharedMealItem, weight: number): SharedMealItem {
+  if (!(it.weight_g > 0)) return it;
+  const f = Math.max(0, weight) / it.weight_g;
+  const map = (m: Record<string, number>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v * f]));
+  return {
+    ...it, weight_g: it.weight_g * f, calories: it.calories * f, proteins: it.proteins * f, carbs: it.carbs * f, fats: it.fats * f,
+    unit_count: it.unit_count ? it.unit_count * f : undefined,
+    nutrients_std: map(it.nutrients_std),
+    nutrients_custom: it.nutrients_custom && map(it.nutrients_custom),
+  };
+}
+
 export function scaleSharedMeal(meal: SharedMealV1, portionPct: number) {
   const clamped = Math.min(MAX_PORTION_PCT, Math.max(MIN_PORTION_PCT, Math.round(portionPct)));
   const factor = clamped / 100;
@@ -203,12 +223,12 @@ export function scaleSharedMeal(meal: SharedMealV1, portionPct: number) {
     const eff = it.weight_g > 0 ? newWeight / it.weight_g : factor;
     const std: Record<string, number> = {};
     for (const [k, v] of Object.entries(it.nutrients_std)) {
-      if (STD_KEYS.has(k) && Number.isFinite(v) && v >= 0) std[k] = r1(v * eff);
+      if (STD_KEYS.has(k) && Number.isFinite(v) && v >= 0) std[k] = r3(v * eff);
     }
     const custom: Record<string, number> = {};
     if (it.nutrients_custom) {
       for (const [k, v] of Object.entries(it.nutrients_custom)) {
-        if (Number.isFinite(v) && v >= 0) custom[k] = r1(v * eff);
+        if (Number.isFinite(v) && v >= 0) custom[k] = r3(v * eff);
       }
     }
     return {
@@ -236,20 +256,20 @@ export function extractSharedMealToken(raw: string): string | null {
 export async function encodeSharedMeal(meal: SharedMealV1): Promise<EncodedSharedMeal> {
   const wire = {
     v: 1 as const,
-    n: meal.name.trim() || "Repas partagé",
+    n: meal.name.trim().slice(0, 160) || "Repas partagé",
     ...(meal.peri_workout && meal.peri_workout !== "none" ? { pw: meal.peri_workout } : {}),
-    ...(meal.custom_defs?.length ? { cd: meal.custom_defs.map((d) => [d.key, d.label, d.unit] as [string, string, string]) } : {}),
+    ...(meal.custom_defs?.length ? { cd: meal.custom_defs.filter((d) => d.key.length <= 40).slice(0, 60).map((d) => [d.key, d.label.slice(0, 60) || d.key, d.unit.slice(0, 12) || "-"] as [string, string, string]) } : {}),
     it: meal.items.map((it) => {
       const s: Record<string, number> = {};
       for (const [k, v] of Object.entries(it.nutrients_std || {})) {
-        if (STD_KEYS.has(k) && Number.isFinite(v) && v > 0) s[k] = r1(v);
+        if (STD_KEYS.has(k) && Number.isFinite(v) && v >= 0) s[k] = r3(v);
       }
       const x: Record<string, number> = {};
       for (const [k, v] of Object.entries(it.nutrients_custom || {})) {
-        if (Number.isFinite(v) && v > 0) x[k] = r1(v);
+        if (k.length <= 40 && Number.isFinite(v) && v >= 0) x[k] = r3(v);
       }
       return {
-        n: it.name.trim() || "Aliment",
+        n: it.name.trim().slice(0, 160) || "Aliment",
         w: Math.max(0, Math.round(it.weight_g)),
         c: Math.max(0, Math.round(it.calories)),
         p: Math.max(0, r1(it.proteins)),
@@ -258,7 +278,7 @@ export async function encodeSharedMeal(meal: SharedMealV1): Promise<EncodedShare
         ...(it.barcode ? { bc: it.barcode } : {}),
         ...(it.catalog_id ? { cid: it.catalog_id } : {}),
         ...(it.unit_count ? { uc: r1(it.unit_count) } : {}),
-        ...(it.unit_label ? { ul: it.unit_label } : {}),
+        ...(it.unit_label ? { ul: it.unit_label.slice(0, 40) } : {}),
         ...(it.unit_weight_g ? { uw: r1(it.unit_weight_g) } : {}),
         ...(Object.keys(s).length ? { s } : {}),
         ...(Object.keys(x).length ? { x } : {}),
@@ -376,14 +396,14 @@ export function buildSharedMealFromRows(
     const stdSource = (row.nutrients_std || {}) as Record<string, unknown>;
     const std: Record<string, number> = {};
     for (const { key } of NUTRIENTS_STD_LIST) {
-      const val = Number(stdSource[key] ?? row[key]);
-      if (Number.isFinite(val) && val > 0) std[key] = val;
+      const val = known(stdSource[key] ?? row[key]);
+      if (val !== null) std[key] = val;
     }
     const customSource = (row.nutrients_custom || {}) as Record<string, unknown>;
     const custom: Record<string, number> = {};
     for (const [k, rawVal] of Object.entries(customSource)) {
-      const val = Number(rawVal);
-      if (Number.isFinite(val) && val > 0) {
+      const val = known(rawVal);
+      if (val !== null) {
         custom[k] = val;
         usedCustomKeys.add(k);
       }
