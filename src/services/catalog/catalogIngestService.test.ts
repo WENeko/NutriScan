@@ -65,16 +65,14 @@ describe("conservation des catalogues au démarrage", () => {
     expect(vi.mocked(executeLocalSql).mock.calls.every(([sql]) => !/DROP|DELETE/i.test(sql))).toBe(true);
   });
 
-  it("préserve un ancien schéma et permet une nouvelle tentative après erreur", async () => {
+  it("recrée la table compacte si l'ancien schéma sans source_id est détecté", async () => {
     vi.mocked(queryLocalRows).mockImplementation(async (sql: string) => {
       if (sql.startsWith("PRAGMA")) return [{ name: "source" }];
       throw new Error("no such column: source_id");
     });
     const service = await import("./catalogIngestService");
-    await expect(service.ensureCompactCatalogSchema()).rejects.toThrow("source_id");
-    expect(executeLocalSql).not.toHaveBeenCalled();
-    vi.mocked(queryLocalRows).mockResolvedValue([{ name: "source_id" }]);
     await expect(service.ensureCompactCatalogSchema()).resolves.toBeUndefined();
+    expect(executeLocalSql).toHaveBeenCalledWith(expect.stringContaining("DROP TABLE IF EXISTS food_reference_catalog"));
   });
 
   it("remonte les erreurs de statistiques au lieu de masquer les catalogues", async () => {
