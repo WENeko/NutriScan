@@ -87,6 +87,16 @@ export async function insertCatalogBatch(
   country?: string | string[]
 ): Promise<void> {
   if (items.length === 0) return;
+  
+    // SQLite sur Android plafonne à 999 variables par requête (50 * 11 = 550)
+  const MAX_BATCH_SIZE = 50;
+  if (items.length > MAX_BATCH_SIZE) {
+    for (let i = 0; i < items.length; i += MAX_BATCH_SIZE) {
+      await insertCatalogBatch(items.slice(i, i + MAX_BATCH_SIZE), country);
+    }
+    return;
+  }
+  
   await ensureCompactCatalogSchema();
 
   const placeholders = items.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
@@ -411,7 +421,7 @@ export async function syncCatalogSources(
       const chunkUrl = chunk.url || `${CATALOG_BASE_URL}/${chunk.file}`;
       const items = await fetchChunkWithRetry(chunkUrl);
 
-      const chunkSize = 200;
+      const chunkSize = 50;
       for (let i = 0; i < items.length; i += chunkSize) {
         const batch = items.slice(i, i + chunkSize);
         await insertCatalogBatch(batch, packCountry);
