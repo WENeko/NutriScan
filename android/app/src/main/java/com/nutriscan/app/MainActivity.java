@@ -4,6 +4,7 @@ import android.os.Bundle;
 
 import app.capgo.plugin.health.HealthPlugin;
 import com.getcapacitor.BridgeActivity;
+import io.capawesome.capacitorjs.plugins.mlkit.barcodescanning.BarcodeScannerPlugin;
 
 public class MainActivity extends BridgeActivity {
   @Override
@@ -25,6 +26,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(com.nutriscan.app.vlm.LocalVlmPlugin.class);
     registerPlugin(SqliteDatabasePlugin.class);
     registerPlugin(com.capacitorjs.plugins.preferences.PreferencesPlugin.class);
+    registerPlugin(BarcodeScannerPlugin.class);
     
     super.onCreate(savedInstanceState);
   }
