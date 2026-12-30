@@ -10,7 +10,7 @@ describe("dashboard layout", () => {
     const initial = defaultDashboardLayout();
     const moved = reorderDashboardLayout(initial, "water", "cycling");
     expect(moved[0]).toEqual({ id: "water", half: true, hidden: false });
-    expect(new Set(moved.map(w => w.id)).size).toBe(9);
+    expect(new Set(moved.map(w => w.id)).size).toBe(10);
     expect(initial[0].id).toBe("cycling");
     expect(reorderDashboardLayout(initial, "unknown", "water")).toBe(initial);
   });
@@ -22,7 +22,7 @@ describe("dashboard layout", () => {
   });
   it("rejects obsolete and duplicate ids and restores missing modules", () => {
     const normalized = normalizeDashboardLayout([{ id: "water", half: true, hidden: true }, { id: "water" }, { id: "obsolete" }]);
-    expect(normalized).toHaveLength(9);
+    expect(normalized).toHaveLength(10);
     expect(normalized[0]).toEqual({ id: "water", half: true, hidden: true });
     expect(normalizeDashboardLayout("broken")).toEqual(defaultDashboardLayout());
   });
