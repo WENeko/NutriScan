@@ -37,7 +37,8 @@ import WaterTracker from "@/components/WaterTracker";
 import HealthDetails from "@/components/HealthDetails";
 import { TooltipProvider } from "@/components/TooltipContext";
 import WeighinReminder from "@/components/WeighinReminder";
-import { autoSyncHealthData } from "@/services/health-connect";
+import SleepCard from "@/components/SleepCard";
+import { autoSyncHealthData, getHealthConnectPreferences } from "@/services/health-connect";
 import { startHealthConnectAutoSync } from "@/services/healthConnectReconciler";
 import { Leaf, LogOut, User, TrendingUp, TrendingDown, Minus, ChevronDown, Heart, AlertTriangle, Smartphone, ArrowUpDown, ArrowUp, ArrowDown, Pencil, Check, Settings } from "lucide-react";
 import { applyFavoriteOrder, favoriteKey, loadFavoriteOrder, moveItem, saveFavoriteOrder } from "@/lib/favoriteOrder";
@@ -1066,6 +1067,8 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
               </section>
               </DashboardWidget>
             )}
+
+            {getHealthConnectPreferences().sync_sleep && <DashboardWidget id="sleep" title="Sommeil"><SleepCard userId={userId} /></DashboardWidget>}
 
             <DashboardWidget id="water" title="Hydratation">
             {/* Water tracker */}

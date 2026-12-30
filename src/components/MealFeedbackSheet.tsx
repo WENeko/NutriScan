@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "@/hooks/use-toast";
+import { format } from "date-fns";
+import { useSleepNights } from "@/hooks/useSleepNights";
+import { formatSleep, isShortNight, type SleepNight } from "@/utils/sleep";
 import { useMealFeedback } from "@/hooks/useBiofeedback";
 import { useBackHandler } from "@/lib/backNavigation";
 import { clearMealFeedbackRequest, deleteMealFeedback, FEEDBACK_REQUESTED, pendingMealFeedback, requestMealFeedback, saveMealFeedback } from "@/services/mealFeedback";
@@ -23,10 +26,10 @@ const chip = "h-auto min-h-10 rounded-full border border-border px-3 py-2 text-x
 
 export interface FeedbackMeal { id: string; timestamp: string; meal_name?: string | null; peri_workout?: string }
 
-function FeedbackForm({ userId, meal, existing, onClose }: { userId: string; meal: FeedbackMeal; existing?: MealFeedback; onClose: () => void }) {
+function FeedbackForm({ userId, meal, existing, night, onClose }: { userId: string; meal: FeedbackMeal; existing?: MealFeedback; night?: SleepNight; onClose: () => void }) {
   const [draft, setDraft] = useState<MealFeedback>(() => existing ?? {
     meal_id: meal.id, energy: null, digestive_comfort: null, satiety: null, tags: [],
-    workout_close: !!meal.peri_workout && meal.peri_workout !== "none", poor_sleep: false, caffeine: false, recorded_at: "",
+    workout_close: !!meal.peri_workout && meal.peri_workout !== "none", poor_sleep: isShortNight(night), caffeine: false, recorded_at: "",
   });
   const [busy, setBusy] = useState(false);
   const minutes = (Date.now() - new Date(meal.timestamp).getTime()) / 60_000;
@@ -69,6 +72,7 @@ function FeedbackForm({ userId, meal, existing, onClose }: { userId: string; mea
           onValueChange={(v) => setDraft({ ...draft, workout_close: v.includes("workout_close"), poor_sleep: v.includes("poor_sleep"), caffeine: v.includes("caffeine") })} className="flex-wrap justify-start gap-1.5">
           {CONTEXTS.map((c) => <ToggleGroupItem key={c.key} value={c.key} className={chip}>{c.label}</ToggleGroupItem>)}
         </ToggleGroup>
+        {night && <p className="mt-1.5 text-[11px] text-muted-foreground">Nuit précédente : {formatSleep(night.duration_minutes)}{!existing && isShortNight(night) ? " · « Mauvais sommeil » présélectionné" : ""}</p>}
       </div>
     </div>
     <DrawerFooter className="flex-row pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -82,6 +86,7 @@ function FeedbackForm({ userId, meal, existing, onClose }: { userId: string; mea
 /** One sheet for every meal list; also opened by the optional notification. */
 export default function MealFeedbackSheet({ userId, meals }: { userId: string; meals: FeedbackMeal[] }) {
   const { data: feedback, isError, isPending } = useMealFeedback(userId);
+  const { data: nights } = useSleepNights(userId);
   const [mealId, setMealId] = useState<string | null>(null);
   useEffect(() => {
     const consume = () => {
@@ -102,7 +107,8 @@ export default function MealFeedbackSheet({ userId, meals }: { userId: string; m
   useBackHandler(useCallback(() => { setMealId(null); return true; }, []), !!meal);
   return <Drawer open={!!meal} onOpenChange={(open) => { if (!open) close(); }} shouldScaleBackground={false}>
     <DrawerContent className="mx-auto max-h-[92dvh] max-w-lg">
-      {meal && <FeedbackForm key={meal.id} userId={userId} meal={meal} existing={feedback?.find((f) => f.meal_id === meal.id)} onClose={close} />}
+      {meal && <FeedbackForm key={meal.id} userId={userId} meal={meal} existing={feedback?.find((f) => f.meal_id === meal.id)}
+        night={nights?.find((n) => n.date === format(new Date(meal.timestamp), "yyyy-MM-dd"))} onClose={close} />}
     </DrawerContent>
   </Drawer>;
 }

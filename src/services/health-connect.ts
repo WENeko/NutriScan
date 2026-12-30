@@ -6,6 +6,8 @@
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { calculateScientificGoals } from "@/utils/goals-calc";
 import { differenceInYears, format } from "date-fns";
+import { saveSleepNights } from "./sleep";
+import { nightsFromSamples, type SleepNight } from "@/utils/sleep";
 import { createThrottledHealthSync, runHealthImport } from "./foregroundHealthSync";
 import {
   computeSmoothedDailySport,
@@ -22,6 +24,7 @@ export interface HealthConnectData {
   activeCalories?: { value_kcal: number; timestamp: string }[];
   /** Échantillons bruts par source — base pour filtrage et dédup. */
   sportSamples?: SportSample[];
+  sleep?: SleepNight[];
 }
 
 export interface HealthConnectPreferences {
@@ -103,6 +106,30 @@ export async function requestHealthPermissions(): Promise<boolean> {
   }
 }
 
+// ── SOMMEIL ─────────────────────────────────────────────────────
+async function readSleepNights(Health: any, days: number): Promise<SleepNight[]> {
+  const { samples } = await Health.readSamples({
+    dataType: "sleep", limit: 500, ascending: true,
+    startDate: new Date(Date.now() - days * 86_400_000).toISOString(), endDate: new Date().toISOString(),
+  });
+  return nightsFromSamples(samples ?? []);
+}
+
+/** Asks for the sleep permission only when the user acts, then imports 30 days. Returns the night count. */
+export async function importSleep(userId: string): Promise<number> {
+  const Health = await getHealthPlugin();
+  if (!Health) throw new Error("Santé Connect est disponible uniquement dans l’application Android.");
+  const request = { read: ["sleep"], write: [] };
+  let status = await Health.checkAuthorization(request);
+  if (!status?.readAuthorized?.includes("sleep")) status = await Health.requestAuthorization(request);
+  if (!status?.readAuthorized?.includes("sleep")) throw new Error("Autorisez la lecture du sommeil pour NutriScan dans Santé Connect.");
+  return runHealthImport(userId, async () => {
+    const nights = await readSleepNights(Health, 30);
+    await saveSleepNights(userId, nights);
+    return nights.length;
+  }, { force: true });
+}
+
 // ── LECTURE DES DONNÉES ──────────────────────────────────────────
 export async function readNativeHealthData(days = 30): Promise<HealthConnectData> {
   const Health = await getHealthPlugin();
@@ -164,12 +191,20 @@ export async function readNativeHealthData(days = 30): Promise<HealthConnectData
     }
   };
 
-  const [weights, fats, boneLean, sportSamples] = await Promise.all([
+  const fetchSleep = async (): Promise<SleepNight[]> => {
+    if (!getHealthConnectPreferences().sync_sleep) return [];
+    try { return await readSleepNights(Health, days); }
+    catch (e) { console.warn("[health] sleep read failed", e); return []; }
+  };
+
+  const [weights, fats, boneLean, sportSamples, sleep] = await Promise.all([
     fetchSamples("weight"),
     fetchSamples("bodyFat"),
     fetchBoneAndLean(),
     fetchSportSamplesNative(),
+    fetchSleep(),
   ]);
+  data.sleep = sleep;
   const bones = boneLean.bone;
   const leans = boneLean.lean;
 
@@ -302,6 +337,11 @@ export async function syncHealthData(
       }
 
       synced.push("Composition");
+    }
+
+    if (prefs.sync_sleep && data.sleep?.length) {
+      await saveSleepNights(userId, data.sleep);
+      synced.push("Sommeil");
     }
 
     // ── Sync Calories sportives : stocke les samples bruts + recalcule la

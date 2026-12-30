@@ -45,7 +45,7 @@ describe("evolution layout", () => {
     expect(loadDashboardLayout("alice")[0].id).toBe("cycling");
   });
   it("keeps evolution modules separate from the dashboard", () => {
-    expect(defaultDashboardLayout("evolution").map(w => w.id)).toEqual(["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body", "evo_biofeedback"]);
+    expect(defaultDashboardLayout("evolution").map(w => w.id)).toEqual(["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body", "evo_sleep", "evo_biofeedback"]);
     expect(normalizeDashboardLayout([{ id: "water" }, { id: "evo_body", hidden: true }], "evolution")[0]).toEqual({ id: "evo_body", half: false, hidden: true });
   });
 });
@@ -61,5 +61,9 @@ describe("folders", () => {
     expect(segmentLayout(l)[1].items).toHaveLength(3);
     l = ungroupWidget(l, "budget"); expect(l[3].folder).toBeUndefined();
     expect(normalizeDashboardLayout(JSON.parse(JSON.stringify(l)))[1].folder).toBe("Matin");
+  });
+  it("places a newly added card beside its default neighbour without splitting a folder", () => {
+    const saved = defaultDashboardLayout().filter(w => w.id !== "sleep").map(w => w.id === "budget" || w.id === "water" ? { ...w, folder: "Suivi" } : w);
+    expect(normalizeDashboardLayout(saved).map(w => w.id).slice(3, 7)).toEqual(["budget", "water", "sleep", "today"]);
   });
 });

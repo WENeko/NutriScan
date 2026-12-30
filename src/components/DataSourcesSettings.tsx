@@ -11,6 +11,7 @@ import {
   isHealthConnectAvailable,
   checkHealthPermissions,
   requestHealthPermissions,
+  importSleep,
   onAppResumeRecheck,
   type HealthConnectPreferences,
 } from "@/services/health-connect";
@@ -50,7 +51,7 @@ const DATA_SOURCES = [
     key: "sync_sleep" as keyof HealthConnectPreferences,
     icon: Moon,
     label: "Sommeil",
-    description: "Suit la durée et les phases de sommeil pour optimiser la récupération.",
+    description: "Importe la durée et les phases de vos nuits, conservées uniquement sur ce téléphone.",
     permissions: ["read_sleep"],
   },
 ];
@@ -115,7 +116,21 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
     } finally { setIsChecking(false); }
   };
 
-  const togglePref = (key: keyof HealthConnectPreferences) => {
+  const togglePref = async (key: keyof HealthConnectPreferences) => {
+    if (key === "sync_sleep" && !prefs.sync_sleep) {
+      setIsSyncing(true);
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Connectez-vous pour importer votre sommeil.");
+        const count = await importSleep(user.id);
+        toast(count
+          ? { title: "Sommeil importé", description: `${count} nuit${count > 1 ? "s" : ""} sur les 30 derniers jours.` }
+          : { title: "Aucune nuit trouvée", description: "Vérifiez que votre montre ou application partage le sommeil avec Santé Connect." });
+      } catch (error) {
+        toast({ title: "Sommeil non activé", description: error instanceof Error ? error.message : "Réessayez.", variant: "destructive" });
+        return;
+      } finally { setIsSyncing(false); }
+    }
     setPrefs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -196,8 +211,8 @@ const DataSourcesSettings: React.FC<DataSourcesSettingsProps> = ({ onBack, onSpo
                     <Switch
                       aria-label={source.label}
                       checked={enabled}
-                      onCheckedChange={() => togglePref(source.key)}
-                      disabled={!isConnected}
+                      onCheckedChange={() => void togglePref(source.key)}
+                      disabled={!isConnected || (source.key === "sync_sleep" && isSyncing)}
                     />
                   </div>
                   <p className="text-xs text-muted-foreground mt-1 leading-relaxed">

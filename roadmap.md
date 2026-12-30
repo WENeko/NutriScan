@@ -204,3 +204,7 @@
 ## Partage de repas hors ligne — 29 décembre
 - [x] Format compressé, garde-fous et tests ; partage QR, texte et fichier ; import scanner, collage, lien et fichier
 - [ ] Caméra, WhatsApp et ouverture de fichier sur Android — nouvel APK et téléphone nécessaires
+
+## Sommeil Santé Connect — 30 décembre
+- [x] Import des nuits, stockage local, carte d’accueil, Évolution (poids, calories) et contexte du ressenti
+- [ ] Autorisation et lecture réelle du sommeil sur Android — nouvel APK et téléphone nécessaires

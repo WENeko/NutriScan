@@ -14,6 +14,7 @@ import { useChartZoomPan, ZoomPanArea } from "@/hooks/useChartZoomPan";
 import { RotateCcw } from "lucide-react";
 import ActivityCalendar from "@/components/ActivityCalendar";
 import EvolutionReport from "@/components/EvolutionReport";
+import SleepEvolutionCard from "@/components/SleepEvolutionCard";
 import BiofeedbackCard from "@/components/BiofeedbackCard";
 import { Button } from "@/components/ui/button";
 import DashboardLayout, { DashboardWidget } from "@/components/DashboardLayout";
@@ -835,7 +836,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
           })}
         </div>
       )}
-      </DashboardWidget><DashboardWidget id="evo_biofeedback" title="Ressenti après repas"><BiofeedbackCard userId={userId} /></DashboardWidget></DashboardLayout>
+      </DashboardWidget><DashboardWidget id="evo_sleep" title="Sommeil et poids"><SleepEvolutionCard userId={userId} days={nutritionData} visibleDays={visibleBodyData} timeAxis={timeAxis} margin={chartMargin} frame={(chart) => <ZoomPanArea controller={controller} className="h-44">{chart}</ZoomPanArea>} /></DashboardWidget><DashboardWidget id="evo_biofeedback" title="Ressenti après repas"><BiofeedbackCard userId={userId} /></DashboardWidget></DashboardLayout>
     </div>
   );
 };

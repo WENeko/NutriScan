@@ -1,7 +1,7 @@
 export const DASHBOARD_WIDGETS = [
-  "cycling", "summary", "input", "budget", "water", "today", "health", "favorites", "history",
+  "cycling", "summary", "input", "budget", "sleep", "water", "today", "health", "favorites", "history",
 ] as const;
-export const EVOLUTION_WIDGETS = ["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body", "evo_biofeedback"] as const;
+export const EVOLUTION_WIDGETS = ["evo_calories", "evo_macros", "evo_micros", "evo_custom", "evo_body", "evo_sleep", "evo_biofeedback"] as const;
 export const AI_ADMIN_WIDGETS = ["admin_options", "admin_providers", "admin_laya", "admin_vlm", "admin_cascade", "admin_users"] as const;
 export type LayoutSurface = "dashboard" | "evolution" | "ai_admin";
 export type DashboardWidgetId = typeof DASHBOARD_WIDGETS[number] | typeof EVOLUTION_WIDGETS[number] | typeof AI_ADMIN_WIDGETS[number];
@@ -20,7 +20,16 @@ export function normalizeDashboardLayout(value: unknown, surface: LayoutSurface 
     const id = item.id as DashboardWidgetId;
     result.push({ id, half: canUseHalfWidth(id) && item.half === true, hidden: canHideWidget(id) && item.hidden === true, ...(typeof item.folder === "string" && item.folder.trim() ? { folder: item.folder.trim().slice(0, 40) } : {}) });
   }
-  return [...result, ...defaultDashboardLayout(surface).filter(w => !result.some(r => r.id === w.id))];
+  // A card added by an update joins its default neighbour rather than the bottom of a saved layout.
+  defaultDashboardLayout(surface).forEach((w, i, all) => {
+    if (result.some(r => r.id === w.id)) return;
+    let at = result.findIndex(r => r.id === all[i - 1]?.id);
+    if (at < 0) { result.push(w); return; }
+    const folder = result[at].folder;
+    while (folder && result[at + 1]?.folder === folder) at++;
+    result.splice(at + 1, 0, w);
+  });
+  return result;
 }
 export function reorderDashboardLayout(layout: WidgetLayout[], active: string, over: string): WidgetLayout[] {
   const from = layout.findIndex(w => w.id === active);
