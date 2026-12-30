@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { Loader2, X } from "lucide-react";
+import { Loader2, SwitchCamera, X } from "lucide-react";
 import HybridScanIcon from "./HybridScanIcon";
 import { openSharedMeal } from "@/services/widgetDeepLinks";
 import { extractSharedMealToken } from "@/utils/meal-sharing";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import NumericInput from "./NumericInput";
+import { getPreferredScannerCameraId, nextScannerCamera, savePreferredScannerCameraId, selectScannerCamera } from "@/utils/scanner-camera";
+import type { CameraDevice } from "html5-qrcode";
 
 interface BarcodeScannerProps {
   onProductFound: (product: {
@@ -38,15 +40,23 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
   const [loading, setLoading] = useState(false);
   const [pendingProduct, setPendingProduct] = useState<any>(null);
   const [portionG, setPortionG] = useState<number>(100);
+  const [cameras, setCameras] = useState<CameraDevice[]>([]);
+  const [cameraId, setCameraId] = useState<string | null>(() => getPreferredScannerCameraId());
+  const [switching, setSwitching] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
-  const startScanner = async () => {
+  const startScanner = async (requestedId?: string) => {
     setScanning(true);
     try {
+      const available = await Html5Qrcode.getCameras();
+      if (!available.length) throw new Error("Aucune caméra disponible");
+      setCameras(available);
+      const selected = selectScannerCamera(available, requestedId || getPreferredScannerCameraId());
+      if (!selected) throw new Error("Aucune caméra disponible");
       const scanner = new Html5Qrcode("barcode-reader");
       scannerRef.current = scanner;
       await scanner.start(
-        { facingMode: "environment" },
+        selected.id,
         // Cadre entier : un QR de repas est trop dense pour une fenêtre réduite.
         { fps: 10 },
         async (decodedText) => {
@@ -62,9 +72,26 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
         },
         () => {}
       );
+      setCameraId(selected.id);
+      savePreferredScannerCameraId(selected.id);
+      // Certains capteurs arrière secondaires ont une mise au point fixe : privilégier l'autofocus continu quand il existe.
+      await scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] } as unknown as MediaTrackConstraints).catch(() => undefined);
     } catch (err: any) {
+      scannerRef.current = null;
       setScanning(false);
       toast({ title: "Erreur caméra", description: err.message || "Impossible d'accéder à la caméra", variant: "destructive" });
+    }
+  };
+
+  const switchCamera = async () => {
+    const next = nextScannerCamera(cameras, cameraId);
+    if (!next || switching) return;
+    setSwitching(true);
+    try {
+      await stopScanner();
+      await startScanner(next.id);
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -210,10 +237,27 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
 
   return (
     <div className="space-y-4">
-      <div id="barcode-reader" className="rounded-xl overflow-hidden" />
+      <div className="relative">
+        <div id="barcode-reader" className="rounded-xl overflow-hidden" />
+        {scanning && cameras.length > 1 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={switchCamera}
+            disabled={switching}
+            className="absolute right-2 top-2 rounded-xl bg-background/90 text-foreground shadow-sm"
+            aria-label="Changer de caméra"
+            title={cameras.find((camera) => camera.id === cameraId)?.label || "Changer de caméra"}
+          >
+            <SwitchCamera className={`w-4 h-4 mr-1 ${switching ? "animate-pulse" : ""}`} />
+            {switching ? "Changement…" : "Changer"}
+          </Button>
+        )}
+      </div>
       {!scanning ? (
         <button
-          onClick={startScanner}
+          onClick={() => void startScanner()}
           className="w-full h-40 rounded-2xl border-2 border-dashed border-primary/30 bg-accent/50 flex flex-col items-center justify-center gap-3 hover:border-primary/60 transition-colors active:scale-[0.98]"
         >
           <div className="w-14 h-14 rounded-full nutri-gradient flex items-center justify-center">

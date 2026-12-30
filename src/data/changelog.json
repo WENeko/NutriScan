@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-30-scanner-camera-selection",
+      "sections": [{ "title": "Scanner", "items": ["Choisissez la caméra directement pendant le scan avec le bouton « Changer ». Le choix est mémorisé et l’autofocus continu est activé quand le téléphone le permet."] }]
+    },
+    {
       "id": "2026-12-29-offline-meal-sharing",
       "sections": [{ "title": "Partage de repas", "items": ["Partagez un repas depuis son menu, sans connexion : QR code, message à envoyer ou fichier .nutrimeal. Ingrédients, macros et micronutriments, y compris personnalisés, sont inclus.", "Importez-le avec le scanner, le nouvel onglet « Coller » ou un fichier. Ajustez la portion de 25 à 250 %, les poids et l’heure avant l’enregistrement ; les nutriments personnalisés que vous ne suivez pas sont ignorés."] }]
     },

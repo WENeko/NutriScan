@@ -80,8 +80,7 @@ describe("meal-sharing", () => {
     const bomb = new TextEncoder().encode("A".repeat(200_000));
     const cs = new CompressionStream("deflate-raw");
     const w = cs.writable.getWriter();
-    await w.write(bomb);
-    await w.close();
+    const writePromise = w.write(bomb).then(() => w.close());
     const r = cs.readable.getReader();
     const chunks: Uint8Array[] = [];
     for (;;) {
@@ -89,6 +88,7 @@ describe("meal-sharing", () => {
       if (done) break;
       chunks.push(value);
     }
+    await writePromise;
     const flat = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
     let off = 0;
     for (const c of chunks) { flat.set(c, off); off += c.length; }

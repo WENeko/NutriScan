@@ -107,9 +107,24 @@ function fromBase64Url(str: string): Uint8Array {
 }
 
 async function deflateBytes(input: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([input]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-  const buffer = await new Response(stream).arrayBuffer();
-  return new Uint8Array(buffer);
+  const stream = new CompressionStream("deflate-raw");
+  const writer = stream.writable.getWriter();
+  // Lire pendant l'écriture : attendre la fin de l'écriture avant de lire bloque CompressionStream.
+  const writePromise = writer.write(input as unknown as BufferSource).then(() => writer.close());
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.byteLength;
+  }
+  await writePromise;
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output;
 }
 
 async function inflateGuarded(compressed: Uint8Array): Promise<Uint8Array> {
