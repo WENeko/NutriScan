@@ -20,7 +20,7 @@ export async function saveSleepNights(userId: string, nights: SleepNight[]): Pro
   if (!nights.length) return;
   if (isAndroid()) {
     await localDb.batch(nights.map((n) => ({
-      statement: "INSERT OR REPLACE INTO local_sleep_logs (id, user_id, date, duration_minutes, deep_sleep_minutes, rem_sleep_minutes, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT OR REPLACE INTO local_sleep_logs (id, user_id, date, duration_minutes, deep_sleep_minutes, rem_sleep_minutes, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
       values: [`${userId}:${n.date}`, userId, n.date, n.duration_minutes, n.deep_sleep_minutes, n.rem_sleep_minutes, n.source],
     })));
   } else {
