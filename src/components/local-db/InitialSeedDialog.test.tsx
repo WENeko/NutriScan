@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ values: new Map<string, string>(), seed: vi.fn(), get: vi.fn() }));
-vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: () => "android" } }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: () => "android" }, registerPlugin: vi.fn() }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: { get: mocks.get } }));
 vi.mock("@/services/local-db/seed-service", () => ({
   SEED_COMPLETED_KEY: "nutriscan_local_seed_v2", runInitialSeed: mocks.seed,
