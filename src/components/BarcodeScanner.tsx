@@ -1,14 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
-import { Loader2, SwitchCamera, X } from "lucide-react";
+import React, { useState } from "react";
+import { BarcodeScanner as NativeBarcodeScanner } from "@capacitor-mlkit/barcode-scanning";
+import { Loader2, X } from "lucide-react";
 import HybridScanIcon from "./HybridScanIcon";
 import { openSharedMeal } from "@/services/widgetDeepLinks";
 import { extractSharedMealToken } from "@/utils/meal-sharing";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import NumericInput from "./NumericInput";
-import { getPreferredScannerCameraId, nextScannerCamera, savePreferredScannerCameraId, selectScannerCamera } from "@/utils/scanner-camera";
-import type { CameraDevice } from "html5-qrcode";
 
 interface BarcodeScannerProps {
   onProductFound: (product: {
@@ -36,71 +34,51 @@ interface BarcodeScannerProps {
 }
 
 const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
-  const [scanning, setScanning] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pendingProduct, setPendingProduct] = useState<any>(null);
   const [portionG, setPortionG] = useState<number>(100);
-  const [cameras, setCameras] = useState<CameraDevice[]>([]);
-  const [cameraId, setCameraId] = useState<string | null>(() => getPreferredScannerCameraId());
-  const [switching, setSwitching] = useState(false);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
 
-  const startScanner = async (requestedId?: string) => {
-    setScanning(true);
+  const startScanner = async () => {
     try {
-      const available = await Html5Qrcode.getCameras();
-      if (!available.length) throw new Error("Aucune caméra disponible");
-      setCameras(available);
-      const selected = selectScannerCamera(available, requestedId || getPreferredScannerCameraId());
-      if (!selected) throw new Error("Aucune caméra disponible");
-      const scanner = new Html5Qrcode("barcode-reader");
-      scannerRef.current = scanner;
-      await scanner.start(
-        selected.id,
-        // Cadre entier : un QR de repas est trop dense pour une fenêtre réduite.
-        { fps: 10 },
-        async (decodedText) => {
-          await scanner.stop();
-          scannerRef.current = null;
-          setScanning(false);
-          if (extractSharedMealToken(decodedText)) { openSharedMeal(decodedText); return; }
-          if (!/^\d{6,14}$/.test(decodedText)) {
-            toast({ title: "Code non reconnu", description: "Scannez un code-barres produit ou un QR code de repas NutriScan." });
-            return;
-          }
-          await lookupBarcode(decodedText);
-        },
-        () => {}
-      );
-      setCameraId(selected.id);
-      savePreferredScannerCameraId(selected.id);
-      // Certains capteurs arrière secondaires ont une mise au point fixe : privilégier l'autofocus continu quand il existe.
-      await scanner.applyVideoConstraints({ advanced: [{ focusMode: "continuous" }] } as unknown as MediaTrackConstraints).catch(() => undefined);
+      const isAvailable = await NativeBarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+      if (!isAvailable.available) {
+        await NativeBarcodeScanner.installGoogleBarcodeScannerModule();
+      }
+
+      const { barcodes } = await NativeBarcodeScanner.scan();
+      if (!barcodes || barcodes.length === 0 || !barcodes[0].rawValue) {
+        return;
+      }
+
+      const decodedText = barcodes[0].rawValue;
+
+      // 1. Détection d'un QR code de repas partagé NutriScan
+      if (extractSharedMealToken(decodedText)) {
+        openSharedMeal(decodedText);
+        return;
+      }
+
+      // 2. Détection d'un code-barres produit Open Food Facts (EAN standard)
+      if (!/^\d{6,14}$/.test(decodedText)) {
+        toast({
+          title: "Code non reconnu",
+          description: "Scannez un code-barres produit ou un QR code de repas NutriScan.",
+        });
+        return;
+      }
+
+      await lookupBarcode(decodedText);
     } catch (err: any) {
-      scannerRef.current = null;
-      setScanning(false);
-      toast({ title: "Erreur caméra", description: err.message || "Impossible d'accéder à la caméra", variant: "destructive" });
+      // Annulation silencieuse si l'utilisateur appuie sur la flèche retour
+      if (err?.message?.includes("canceled") || err?.message?.includes("cancelled")) {
+        return;
+      }
+      toast({
+        title: "Erreur scanner natif",
+        description: err.message || "Impossible d'ouvrir le scanner natif",
+        variant: "destructive",
+      });
     }
-  };
-
-  const switchCamera = async () => {
-    const next = nextScannerCamera(cameras, cameraId);
-    if (!next || switching) return;
-    setSwitching(true);
-    try {
-      await stopScanner();
-      await startScanner(next.id);
-    } finally {
-      setSwitching(false);
-    }
-  };
-
-  const stopScanner = async () => {
-    if (scannerRef.current) {
-      try { await scannerRef.current.stop(); } catch {}
-      scannerRef.current = null;
-    }
-    setScanning(false);
   };
 
   const lookupBarcode = async (barcode: string) => {
@@ -117,7 +95,7 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
       const p = data.product;
       const nutriments = p.nutriments || {};
       const servingG = p.serving_quantity || p.product_quantity || 100;
-      
+
       const vitaminBPer100g = [
         nutriments["vitamin-b1_100g"],
         nutriments["vitamin-b2_100g"],
@@ -128,12 +106,10 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
         nutriments["vitamin-b12_100g"],
       ].reduce((sum, value) => sum + (Number(value) || 0), 0);
 
-      // Store per-100g values and let user choose portion
       setPendingProduct({
         barcode,
         name: p.product_name || p.generic_name || "Produit inconnu",
         servingG,
-        // Use raw energy-kcal from API (priority over P*4+G*4+L*9)
         calories_100g: Number(nutriments["energy-kcal_100g"]) || 0,
         proteins_100g: Number(nutriments.proteins_100g) || 0,
         carbs_100g: Number(nutriments.carbohydrates_100g) || 0,
@@ -152,7 +128,7 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
       });
       setPortionG(servingG);
       toast({ title: "Produit trouvé !", description: p.product_name });
-    } catch (err: any) {
+    } catch {
       toast({ title: "Erreur", description: "Impossible de rechercher le produit", variant: "destructive" });
     } finally {
       setLoading(false);
@@ -166,7 +142,6 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
     onProductFound({
       barcode: p.barcode,
       name: p.name,
-      // Use raw kcal from API, not recalculated
       calories: Math.round(p.calories_100g * ratio),
       proteins: Math.round(p.proteins_100g * ratio * 10) / 10,
       carbs: Math.round(p.carbs_100g * ratio * 10) / 10,
@@ -188,10 +163,6 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
     setPendingProduct(null);
   };
 
-  useEffect(() => {
-    return () => { stopScanner(); };
-  }, []);
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-3">
@@ -201,7 +172,6 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
     );
   }
 
-  // Pending product - let user adjust portion
   if (pendingProduct) {
     const ratio = portionG / 100;
     return (
@@ -237,39 +207,15 @@ const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onProductFound }) => {
 
   return (
     <div className="space-y-4">
-      <div className="relative">
-        <div id="barcode-reader" className="rounded-xl overflow-hidden" />
-        {scanning && cameras.length > 1 && (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={switchCamera}
-            disabled={switching}
-            className="absolute right-2 top-2 rounded-xl bg-background/90 text-foreground shadow-sm"
-            aria-label="Changer de caméra"
-            title={cameras.find((camera) => camera.id === cameraId)?.label || "Changer de caméra"}
-          >
-            <SwitchCamera className={`w-4 h-4 mr-1 ${switching ? "animate-pulse" : ""}`} />
-            {switching ? "Changement…" : "Changer"}
-          </Button>
-        )}
-      </div>
-      {!scanning ? (
-        <button
-          onClick={() => void startScanner()}
-          className="w-full h-40 rounded-2xl border-2 border-dashed border-primary/30 bg-accent/50 flex flex-col items-center justify-center gap-3 hover:border-primary/60 transition-colors active:scale-[0.98]"
-        >
-          <div className="w-14 h-14 rounded-full nutri-gradient flex items-center justify-center">
-            <HybridScanIcon className="w-7 h-7 text-primary-foreground" />
-          </div>
-          <span className="text-sm font-semibold text-primary">Code-barres ou QR de repas</span>
-        </button>
-      ) : (
-        <Button onClick={stopScanner} variant="outline" className="w-full rounded-xl">
-          <X className="w-4 h-4 mr-1" /> Arrêter le scan
-        </Button>
-      )}
+      <button
+        onClick={() => void startScanner()}
+        className="w-full h-40 rounded-2xl border-2 border-dashed border-primary/30 bg-accent/50 flex flex-col items-center justify-center gap-3 hover:border-primary/60 transition-colors active:scale-[0.98]"
+      >
+        <div className="w-14 h-14 rounded-full nutri-gradient flex items-center justify-center">
+          <HybridScanIcon className="w-7 h-7 text-primary-foreground" />
+        </div>
+        <span className="text-sm font-semibold text-primary">Code-barres ou QR de repas</span>
+      </button>
     </div>
   );
 };
