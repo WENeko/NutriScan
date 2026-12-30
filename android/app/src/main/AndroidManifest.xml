@@ -71,7 +71,10 @@
             android:exported="true">
 
             <meta-data 
-                android:name="android.app.shortcuts" android:resource="@xml/shortcuts"
+                android:name="android.app.shortcuts" 
+                android:resource="@xml/shortcuts" />
+
+            <meta-data
                 android:name="com.google.mlkit.vision.DEPENDENCIES"
                 android:value="barcode_ui" />
             
