@@ -24,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { getLocalMealPhotoUrls } from "@/services/local-db/local-media";
 import { toast } from "@/hooks/use-toast";
