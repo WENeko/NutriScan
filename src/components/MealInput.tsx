@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Camera, Loader2, Check, X, Pencil, MessageSquareText, ClipboardPaste, Plus, Clock, ImageIcon, Minus, Download } from "lucide-react";
+import { Camera, Loader2, Check, X, Pencil, MessageSquareText, ClipboardPaste, Plus, Clock, ImageIcon, Minus, Download, Zap, Sparkles } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import BarcodeScanner from "./BarcodeScanner";
 import HybridScanIcon from "./HybridScanIcon";
@@ -41,6 +41,7 @@ import CatalogSuggestions from "@/components/CatalogSuggestions";
 import type { LocalCatalogRecord } from "@/services/local-db/foodCatalogDb";
 import { BudgetGapSuggestions } from "./BudgetGapSuggestions";
 import { computeLiveBudget } from "@/utils/live-budget";
+import { parseLocalTextMeal } from "@/utils/localTextMealParser";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -1157,6 +1158,24 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       )}
 
       {hasResults && (
+          {parsedLocally && rawTextInput && (
+            <div className="flex items-center justify-between gap-2 p-2 px-3 rounded-lg bg-primary/5 border border-primary/20 text-xs">
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5 text-primary shrink-0" />
+                Résolu en local (hors-ligne)
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => analyzeText(rawTextInput)}
+                disabled={analyzing}
+                className="h-7 text-xs text-primary hover:bg-primary/10 gap-1 px-2"
+              >
+                <Sparkles className="w-3 h-3" /> Relancer avec l'IA
+              </Button>
+            </div>
+          )}
+
         <div className="space-y-3 animate-fade-up">
           <div className="flex items-center gap-2">
             {editingName ? (
