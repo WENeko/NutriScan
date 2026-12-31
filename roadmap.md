@@ -208,3 +208,7 @@
 ## Sommeil Santé Connect — 30 décembre
 - [x] Import des nuits, stockage local, carte d’accueil, Évolution (poids, calories) et contexte du ressenti
 - [ ] Autorisation et lecture réelle du sommeil sur Android — nouvel APK et téléphone nécessaires
+
+## Pilulier — 31 décembre
+- [x] Compléments du jour, validation/annulation, lien avec la bibliothèque, forme chimique
+- [ ] Validation depuis l’accueil et une notification sur Android — nouvel APK et téléphone nécessaires

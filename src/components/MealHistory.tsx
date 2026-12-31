@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { format, isToday, isYesterday, isThisWeek, isThisMonth, isThisYear, startOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical, Share2 } from "lucide-react";
+import { Pill, Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical, Share2 } from "lucide-react";
 import { MEAL_ACTIONS, useMealQuickActions } from "@/lib/mealCardActions";
 import { matchesSearch } from "@/utils/tolerant-search";
 
@@ -157,12 +157,14 @@ interface MealHistoryProps {
   sportPreset?: UserPreset;
   mealTargets?: { settings: MealTargetSettings; goals: MealTargetTotals; now: Date };
   onDeleteMeal?: (mealId: string) => void;
+  /** Today's doses live in the pillbox card; their nutrition still counts in the targets. */
+  hideIntakes?: boolean;
 }
 
 
 type AddMode = "text" | "barcode";
 
-const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, onDeleteMeal, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy", mealTargets }) => {
+const MealHistory: React.FC<MealHistoryProps> = ({ meals, userId, onSelect, onRefresh, onDeleteMeal, microGoals, customDefs, groupByPeriod = false, searchable = false, sportPreset = "hypertrophy", mealTargets, hideIntakes = false }) => {
   const [quickActions] = useMealQuickActions();
   const menuActions = MEAL_ACTIONS.map((a) => a.value).filter((a) => !quickActions.includes(a));
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
@@ -937,6 +939,17 @@ const [searchQuery, setSearchQuery] = useState("");
   }
 
   const renderMealCard = (meal: Meal, idx: number) => {
+    if ((meal as any).source === "intake") {
+      if (hideIntakes) return null;
+      if (groupByPeriod) return (
+        <div key={meal.id} className="flex items-center gap-2 rounded-xl bg-muted px-3 py-1 text-xs">
+          <Pill className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 break-words">{meal.meal_name}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{new Date(meal.timestamp).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+          <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Supprimer la prise ${meal.meal_name}`} onClick={() => setPendingDeleteId(meal.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button>
+        </div>
+      );
+    }
     const imageUrl = localPhotos[meal.id] || meal.image_url;
     const mealQualityInput = qualityInputFromMeal(
       meal,
@@ -1291,7 +1304,7 @@ const [searchQuery, setSearchQuery] = useState("");
           // Remount when the active slot changes so only the current slot opens by default.
           <details key={`${slot.id}-${isCurrent}`} open={isCurrent} className="group space-y-2 border-t border-border pt-3">
             <summary className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <h3 className="text-sm font-semibold break-words flex items-center gap-1"><ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />{slot.label} <span className="text-[10px] font-normal text-muted-foreground">({slot.meals.length})</span></h3>
+              <h3 className="text-sm font-semibold break-words flex items-center gap-1"><ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />{slot.label} <span className="text-[10px] font-normal text-muted-foreground">({slot.meals.filter((m) => (m as any).source !== "intake").length})</span></h3>
               <span className={`text-xs tabular-nums ${slot.consumed.calories > slot.target.calories ? "text-destructive" : "text-muted-foreground"}`}>{Math.round(slot.consumed.calories)} / {Math.round(slot.target.calories)} kcal</span>
             </summary>
             <Progress aria-label={`Calories ${slot.label}`} className="h-1.5 bg-muted" value={slot.target.calories > 0 ? Math.min(100, slot.consumed.calories / slot.target.calories * 100) : 0} />
@@ -1325,7 +1338,7 @@ const [searchQuery, setSearchQuery] = useState("");
                 className="w-full flex items-center justify-between px-1 py-1 text-left"
               >
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground capitalize">
-                  {g.label} <span className="text-muted-foreground/60 normal-case">· {g.meals.length}</span>
+                  {g.label} <span className="text-muted-foreground/60 normal-case">· {g.meals.filter((m) => (m as any).source !== "intake").length}</span>
                 </span>
                 <span className="flex items-center gap-2 text-[10px] text-muted-foreground">
                   {Math.round(totalKcal)} kcal

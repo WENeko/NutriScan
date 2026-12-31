@@ -38,6 +38,7 @@ import HealthDetails from "@/components/HealthDetails";
 import { TooltipProvider } from "@/components/TooltipContext";
 import WeighinReminder from "@/components/WeighinReminder";
 import SleepCard from "@/components/SleepCard";
+import PillboxCard from "@/components/PillboxCard";
 import { autoSyncHealthData, getHealthConnectPreferences } from "@/services/health-connect";
 import { startHealthConnectAutoSync } from "@/services/healthConnectReconciler";
 import { Leaf, LogOut, User, TrendingUp, TrendingDown, Minus, ChevronDown, Heart, AlertTriangle, Smartphone, ArrowUpDown, ArrowUp, ArrowDown, Pencil, Check, Settings } from "lucide-react";
@@ -1078,16 +1079,18 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
             </DashboardWidget>
 
             {/* Today's meals */}
-            {(todayMeals.length > 0 || mealTargetSettings.enabled || editingLayout) && (
+            {(todayMeals.some((m) => (m as any).source !== "intake") || mealTargetSettings.enabled || editingLayout) && (
               <DashboardWidget id="today" title="Repas du jour" editAction={<Button variant="ghost" size="icon" className="text-muted-foreground/60" aria-label="Régler la répartition par repas" title="Répartition par repas" onClick={() => setShowMealTargetSettings(true)}><Settings className="h-4 w-4" /></Button>}>
               <section className="animate-fade-up" style={{ animationDelay: "150ms" }}>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h2 className="font-display font-semibold text-base">Repas du jour</h2>
                 </div>
-                <MealHistory sportPreset={sportPreset} meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} onDeleteMeal={handleMealDeleted} microGoals={microGoals} customDefs={customNutrients} mealTargets={{ settings: mealTargetSettings, goals, now: mealTargetNow }} />
+                <MealHistory sportPreset={sportPreset} hideIntakes meals={todayMeals} userId={userId} onSelect={() => {}} onRefresh={fetchData} onDeleteMeal={handleMealDeleted} microGoals={microGoals} customDefs={customNutrients} mealTargets={{ settings: mealTargetSettings, goals, now: mealTargetNow }} />
               </section>
               </DashboardWidget>
             )}
+
+            <DashboardWidget id="intakes" title="Compléments du jour"><PillboxCard userId={userId} meals={allMeals} onRefresh={fetchData} onRemoved={handleMealDeleted} /></DashboardWidget>
 
             <DashboardWidget id="health" title="Détails santé">
             {/* Health details */}

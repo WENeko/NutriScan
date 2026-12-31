@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-31-pillbox",
+      "sections": [{ "title": "Compléments", "items": ["« Compléments du jour » regroupe vos prises du matin, du midi et du soir sur l’accueil : touchez une prise pour la valider ou l’annuler. Ses apports comptent dans la journée sans ajouter de repas à la liste du jour.", "Liez une prise à une fiche de votre bibliothèque depuis les rappels.", "À la création d’un complément, calculez l’élément réellement apporté par sa forme chimique (citrate, bisglycinate, oxyde…)."] }]
+    },
+    {
       "id": "2026-12-31-live-meal-budget",
       "sections": [{ "title": "Saisie de repas", "items": ["Un bandeau affiche en direct votre budget restant du jour (calories et macros) pendant la saisie, puis le solde prévu après le repas au fil de vos ajustements de portions."] }]
     },

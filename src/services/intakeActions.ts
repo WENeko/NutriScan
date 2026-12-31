@@ -1,5 +1,8 @@
 import { LocalNotifications, type ActionPerformed } from "@capacitor/local-notifications";
 import { loadIntakeReminders, INTAKE_ACTION_TYPE, type IntakeReminder, type IntakeSlot } from "./intakeReminders";
+import { Capacitor } from "@capacitor/core";
+import { cloudRepository } from "./local-db/cloud-repository";
+import { deleteMealFromHealthConnect } from "./nutritionWriter";
 import { localDb } from "./local-db/sqlite-client";
 import { withMirrorLock } from "./local-db/shadow-write";
 import { enqueueOutbox } from "./local-db/outbox";
@@ -57,6 +60,65 @@ async function occurrenceId(key: string): Promise<string> {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+const intakeId = (userId: string, reminderId: string, slotId: string, day: string) => occurrenceId(JSON.stringify([userId, reminderId, slotId, day]));
+
+async function loadIntakeFood(userId: string, foodId?: string): Promise<Record<string, any> | undefined> {
+  if (!foodId) return undefined;
+  let food: Record<string, any> | null = null;
+  if (Capacitor.getPlatform() === "android") {
+    const rows = await localDb.query<{ data_json: string }>("SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ? AND record_key = ?", ["custom_foods", userId, JSON.stringify([foodId])]);
+    if (rows.length) food = JSON.parse(rows[0].data_json);
+  } else {
+    const { data, error } = await cloudRepository.from("custom_foods").select("*").eq("id", foodId).maybeSingle();
+    if (error) throw error;
+    food = data;
+  }
+  if (!food) throw new Error("Le complément lié est indisponible. Vérifiez sa fiche dans la bibliothèque.");
+  return food;
+}
+
+async function saveIntake(userId: string, reminder: IntakeReminder, slot: IntakeSlot, id: string, now: Date) {
+  const item = intakeMealItem(reminder, slot, await loadIntakeFood(userId, reminder.foodId));
+  await saveMealWithDualWrite({ userId, stableId: id, requireLocal: Capacitor.getPlatform() === "android", mealData: {
+    meal_name: `${reminder.name} · ${slot.quantity} ${slot.unit}`, timestamp: now.toISOString(),
+    total_calories: item.calories, total_proteins: item.proteins, total_carbs: item.carbs, total_fats: item.fats,
+    source: "intake", is_confirmed: true, workout_context_locked: true,
+  }, items: [item] });
+}
+
+export interface DayIntake { reminder: IntakeReminder; slot: IntakeSlot; day: string; mealId: string }
+export const dayPart = (time: string) => (time < "11:00" ? "Matin" : time < "16:00" ? "Midi" : "Soir");
+
+/** Doses planned for a local date; each carries the identity its notification would record. */
+export async function loadDayIntakes(userId: string, day: string): Promise<DayIntake[]> {
+  const weekday = new Date(`${day}T12:00:00`).getDay();
+  const planned = (await loadIntakeReminders(userId)).filter(r => r.enabled && r.days.includes(weekday)).flatMap(reminder => reminder.slots.map(slot => ({ reminder, slot, day })));
+  const intakes = await Promise.all(planned.map(async p => ({ ...p, mealId: await intakeId(userId, p.reminder.id, p.slot.id, day) })));
+  return intakes.sort((a, z) => a.slot.time.localeCompare(z.slot.time) || a.reminder.name.localeCompare(z.reminder.name));
+}
+
+export function confirmIntake(userId: string, intake: DayIntake, now = new Date()): Promise<void> {
+  return withMirrorLock(async () => {
+    if (Capacitor.getPlatform() === "android") {
+      const existing = await localDb.query("SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ? AND record_key = ?", ["meals", userId, JSON.stringify([intake.mealId])]);
+      if (existing.length) return;
+    }
+    await saveIntake(userId, intake.reminder, intake.slot, intake.mealId, now);
+    if (Capacitor.getPlatform() !== "android") return;
+    // A snoozed alert for this dose is no longer needed.
+    await LocalNotifications.getPending().then(({ notifications }) => {
+      const snoozed = notifications.filter(n => n.extra?.kind === "intake" && n.extra.reminderId === intake.reminder.id && n.extra.slotId === intake.slot.id && n.extra.occurrence === intake.day);
+      if (snoozed.length) return LocalNotifications.cancel({ notifications: snoozed.map(({ id }) => ({ id })) });
+    }).catch(() => {});
+  });
+}
+
+export async function removeIntake(mealId: string, timestamp: string): Promise<void> {
+  const { error } = await cloudRepository.from("meals").delete().eq("id", mealId);
+  if (error) throw error;
+  void deleteMealFromHealthConnect(mealId, timestamp).catch(() => {});
+}
+
 /** Android action intents open the app; retained events run once the owner is authenticated. */
 export async function handleIntakeAction(userId: string, action: ActionPerformed, now = new Date()): Promise<"confirmed" | "snoozed" | "ignored"> {
   if (!["intake-confirm", "intake-snooze"].includes(action.actionId) || action.notification.extra?.kind !== "intake") return "ignored";
@@ -69,7 +131,7 @@ export async function handleIntakeAction(userId: string, action: ActionPerformed
     throw new Error("La dose ou le rappel a changé. Vérifiez la prise dans vos rappels avant de l’enregistrer.");
   }
   const occurrence = intakeOccurrence(n, slot, now);
-  const id = await occurrenceId(JSON.stringify([userId, reminder.id, slot.id, occurrence]));
+  const id = await intakeId(userId, reminder.id, slot.id, occurrence);
   return withMirrorLock(async () => {
     const existing = await localDb.query("SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ? AND record_key = ?", ["meals", userId, JSON.stringify([id])]);
     const snoozeId = n.id < 750000 ? n.id + 10000 : n.id;
@@ -88,18 +150,7 @@ export async function handleIntakeAction(userId: string, action: ActionPerformed
         extra: { ...n.extra, occurrence } }] });
       return "snoozed";
     }
-    let food: Record<string, any> | undefined;
-    if (reminder.foodId) {
-      const rows = await localDb.query<{ data_json: string }>("SELECT data_json FROM local_cloud_rows WHERE source_table = ? AND user_id = ? AND record_key = ?", ["custom_foods", userId, JSON.stringify([reminder.foodId])]);
-      if (!rows.length) throw new Error("Le complément lié est indisponible. Vérifiez sa fiche dans la bibliothèque.");
-      food = JSON.parse(rows[0].data_json);
-    }
-    const item = intakeMealItem(reminder, slot, food);
-    await saveMealWithDualWrite({ userId, stableId: id, requireLocal: true, mealData: {
-      meal_name: `${reminder.name} · ${slot.quantity} ${slot.unit}`, timestamp: now.toISOString(),
-      total_calories: item.calories, total_proteins: item.proteins, total_carbs: item.carbs, total_fats: item.fats,
-      source: "intake", is_confirmed: true, workout_context_locked: true,
-    }, items: [item] });
+    await saveIntake(userId, reminder, slot, id, now);
     await LocalNotifications.cancel({ notifications: [{ id: snoozeId }] }).catch(() => {});
     window.dispatchEvent(new Event("nutriscan:local-refreshed"));
     return "confirmed";

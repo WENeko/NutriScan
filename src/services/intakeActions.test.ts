@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { handleIntakeAction, intakeMealItem, intakeOccurrence } from "./intakeActions";
+import { confirmIntake, handleIntakeAction, intakeMealItem, intakeOccurrence, loadDayIntakes } from "./intakeActions";
 import { intakeNotifications, syncIntakeNotifications, type IntakeReminder } from "./intakeReminders";
 
 const m = vi.hoisted(() => ({ query: vi.fn(), batch: vi.fn(), save: vi.fn(), schedule: vi.fn(), cancel: vi.fn(), enqueue: vi.fn(), register: vi.fn(), pending: vi.fn() }));
@@ -109,5 +109,22 @@ describe("notifications récurrentes", () => {
     m.pending.mockResolvedValue({ notifications: [{ id: 750000, extra: { reminderId: "r1" } }] });
     await syncIntakeNotifications("test-user"); expect(m.cancel).not.toHaveBeenCalled();
     await syncIntakeNotifications(null); expect(m.cancel).toHaveBeenCalledWith({ notifications: [{ id: 750000 }] });
+  });
+});describe("prise depuis le pilulier", () => {
+  it("ne propose que les prises actives du jour, triées par heure", async () => {
+    const more = [{ ...reminder, slots: [{ ...reminder.slots[0], id: "s2", time: "20:00" }, reminder.slots[0]] }, { ...reminder, id: "off", enabled: false }];
+    m.query.mockImplementation(async (_sql, p) => p[0] === "intake_reminders" ? more.map(r => ({ data_json: JSON.stringify(r) })) : []);
+    expect((await loadDayIntakes("test-user", "2026-12-25")).map(i => i.slot.time)).toEqual(["08:00", "20:00"]);
+    expect(await loadDayIntakes("test-user", "2026-12-26")).toEqual([]);
+  });
+  it("partage l’identité de la notification pour ne jamais compter la dose deux fois", async () => {
+    const [intake] = await loadDayIntakes("test-user", "2026-12-25");
+    await confirmIntake("test-user", intake, now);
+    await handleIntakeAction("test-user", { actionId: "intake-confirm", notification: notification() }, now);
+    expect(m.save.mock.calls[0][0].stableId).toBe(m.save.mock.calls[1][0].stableId);
+    m.save.mockClear();
+    m.query.mockImplementation(async (_sql, p) => p[0] === "meals" ? [{ data_json: "{}" }] : []);
+    await confirmIntake("test-user", intake, now);
+    expect(m.save).not.toHaveBeenCalled();
   });
 });

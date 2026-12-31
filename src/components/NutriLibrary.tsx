@@ -16,6 +16,7 @@ import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import { stdFromPer100, per100FromStd, PER100_FIELD_TO_STDKEY } from "@/utils/nutrients-helpers";
 import { analyzeMeal } from "@/services/mealAnalysisService";
 import IntakeRemindersSettings from "./IntakeRemindersSettings";
+import CompoundCalculator from "./CompoundCalculator";
 import { FoodToleranceBadge } from "./MealFeedbackSheet";
 import { useBiofeedbackAnalysis } from "@/hooks/useBiofeedback";
 import { toleranceOf } from "@/utils/biofeedback";
@@ -542,6 +543,7 @@ const NutriLibrary: React.FC<NutriLibraryProps> = ({ userId }) => {
               <Label className="text-xs text-muted-foreground">Calories par {suppUnitLabel}</Label>
               <NumericInput value={suppCalories} onChange={setSuppCalories} className="h-9 rounded-lg text-sm" />
             </div>
+            <CompoundCalculator unitLabel={suppUnitLabel} onApply={(key, mg) => setSuppPerUnit((prev) => ({ ...prev, [key]: mg }))} />
             <h3 className="text-xs font-semibold text-muted-foreground pt-2">Micros standards par {suppUnitLabel}</h3>
             <div className="grid grid-cols-3 gap-3">
               {NUTRIENTS_STD_LIST.map((n) => (

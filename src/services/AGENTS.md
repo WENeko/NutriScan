@@ -1,4 +1,5 @@
 # Notifications
+- The pillbox and its notifications share one occurrence identity (`intakeActions`), so validating a dose from either place never records it twice.
 - Schedule weigh-in reminders only through weighinNotifications with reserved IDs and local calendar arithmetic; use isExactNotification to prevent unsolicited exact-alarm prompts during automatic sync.
 - Keep intake reminders in intakeReminders: per-user SQLite records on Android, local browser preferences otherwise; reserve IDs 740000–749999 and weekly device-calendar schedules to isolate them from weigh-ins and avoid rolling expiry. Request permissions only after explicit activation.
 - Keep meal-feedback reminders in feedbackReminders, IDs 760000–769999, rebuilt from the loaded meals, so edited, deleted or rated meals never notify.

@@ -4,6 +4,8 @@ import { Bell, Plus, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Switch } from "./ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { cloudRepository } from "@/services/local-db/cloud-repository";
 import { toast } from "@/hooks/use-toast";
 import { INTAKE_CHANGED, loadIntakeReminders, storeIntakeReminders, syncIntakeNotifications, requestIntakePermission, validateIntake, type IntakeReminder } from "@/services/intakeReminders";
 
@@ -15,6 +17,13 @@ export default function IntakeRemindersSettings({ userId, initialName = "", food
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [foods, setFoods] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(cloudRepository.from("custom_foods").select("*").eq("user_id", userId).order("name"))
+      .then(({ data }) => { if (alive && data) setFoods(data as any); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [userId]);
   const makeDraft = () => ({ id: crypto.randomUUID(), name: initialName, foodId, enabled: true, days: [1, 2, 3, 4, 5, 6, 0], slots: [newSlot()], note: "" });
   useEffect(() => {
     let alive = true;
@@ -53,6 +62,12 @@ export default function IntakeRemindersSettings({ userId, initialName = "", food
     {Capacitor.getPlatform() !== "android" && <p className="text-xs text-muted-foreground">Les notifications sont disponibles dans l’application Android.</p>}
     {loading ? <p role="status">Chargement des rappels…</p> : failed ? <p role="alert">Impossible de lire les rappels enregistrés.</p> : draft ? <div className="space-y-3">
       <label className="block text-xs">Nom du complément ou médicament<Input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} maxLength={100} /></label>
+      {(foods.length > 0 || draft.foodId) && <div className="space-y-1 text-xs"><span id="intake-food">Fiche de la bibliothèque</span>
+        <Select value={draft.foodId ?? "none"} onValueChange={id => setDraft({ ...draft, foodId: id === "none" ? undefined : id, name: draft.name || foods.find(f => f.id === id)?.name || "" })}>
+          <SelectTrigger aria-labelledby="intake-food"><SelectValue placeholder="Fiche liée" /></SelectTrigger>
+          <SelectContent><SelectItem value="none">Aucune (sans apports)</SelectItem>{foods.map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent>
+        </Select>
+        <p className="text-muted-foreground">Ses micronutriments sont ajoutés à votre journée à chaque prise validée.</p></div>}
       <div className="flex gap-1 flex-wrap">{[1, 2, 3, 4, 5, 6, 0].map(day => <Button key={day} size="sm" variant={draft.days.includes(day) ? "default" : "outline"} aria-pressed={draft.days.includes(day)} onClick={() => setDraft({ ...draft, days: draft.days.includes(day) ? draft.days.filter(d => d !== day) : [...draft.days, day] })}>{DAYS[day]}</Button>)}</div>
       {draft.slots.map((slot, index) => <fieldset key={slot.id} className="rounded-xl bg-muted p-3 space-y-2">
         <legend className="text-xs font-semibold">Prise {index + 1}</legend>
