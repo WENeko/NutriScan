@@ -1,6 +1,10 @@
 {
   "changes": [
     {
+      "id": "2026-12-31-live-meal-budget",
+      "sections": [{ "title": "Saisie de repas", "items": ["Un bandeau affiche en direct votre budget restant du jour (calories et macros) pendant la saisie, puis le solde prévu après le repas au fil de vos ajustements de portions."] }]
+    },
+    {
       "id": "2026-12-30-sleep-tracking",
       "sections": [{ "title": "Sommeil", "items": ["Activez « Sommeil » dans les sources Santé Connect pour importer vos 30 dernières nuits. L’accueil affiche la dernière nuit, ses phases et la moyenne sur 7 jours. Les données restent sur l’appareil.", "Évolution superpose sommeil et poids, puis compare vos calories après une nuit de moins de 7 h à partir de cinq jours comparables de chaque côté.", "Après une nuit de moins de 6 h, « Mauvais sommeil » est présélectionné quand vous notez un repas."] }]
     },

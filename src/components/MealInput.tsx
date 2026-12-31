@@ -10,6 +10,8 @@ import { toast } from "@/hooks/use-toast";
 import BarcodeScanner from "./BarcodeScanner";
 import HybridScanIcon from "./HybridScanIcon";
 import MealPastePanel from "./MealPastePanel";
+import LiveBudgetBanner from "./LiveBudgetBanner";
+import { isTodayMealTimestamp, type MacroValues } from "@/utils/live-budget";
 import { Capacitor } from "@capacitor/core";
 import { captureImageFile } from "@/lib/nativeCamera";
 import NumericInput from "./NumericInput";
@@ -193,6 +195,8 @@ interface MealInputProps {
   prefillRecipe?: PrefillRecipe | null;
   /** Appelé une fois la recette consommée (analyse lancée) pour vider le prefill côté parent. */
   onPrefillConsumed?: () => void;
+  dailyGoals?: MacroValues;
+  todayConsumed?: MacroValues;
 }
 
 type InputMode = "image" | "text" | "barcode" | "paste";
@@ -236,7 +240,7 @@ async function compressImageForAI(file: File, maxDim = 1200, quality = 0.8): Pro
   });
 }
 
-const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecipe, onPrefillConsumed }) => {
+const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecipe, onPrefillConsumed, dailyGoals, todayConsumed }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const mapItemRef = useRef<((item: any) => MealItem) | null>(null);
@@ -973,6 +977,12 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
   const totals = computeTotals();
   const hasResults = items.length > 0;
+  const showLiveBudget = Boolean(
+    dailyGoals &&
+      todayConsumed &&
+      dailyGoals.calories > 0 &&
+      isTodayMealTimestamp(mealTimestamp, getLocalDateTimeString().slice(0, 10)),
+  );
 
   const tabs: { id: InputMode; label: string; icon: React.ReactNode }[] = [
     { id: "image", label: "Photo", icon: <Camera className="w-4 h-4" /> },
@@ -1028,6 +1038,10 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
           Logs
         </button>
       </div>
+
+      {showLiveBudget && dailyGoals && todayConsumed && (
+        <LiveBudgetBanner goals={dailyGoals} consumed={todayConsumed} draft={totals} hasDraft={hasResults} />
+      )}
 
       {!hasResults && (
         <div className="flex overflow-x-auto rounded-xl bg-muted p-1 gap-1">

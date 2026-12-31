@@ -992,7 +992,7 @@ const Dashboard: React.FC<{ userId: string }> = ({ userId }) => {
             <DashboardWidget id="input" title="Ajouter un repas">
             {/* Meal input */}
             <section className="animate-fade-up" style={{ animationDelay: "25ms" }}>
-              <MealInput userId={userId} onMealSaved={fetchData} prefillRecipe={pendingRecipe} onPrefillConsumed={() => setPendingRecipe(null)} />
+              <MealInput userId={userId} onMealSaved={fetchData} prefillRecipe={pendingRecipe} onPrefillConsumed={() => setPendingRecipe(null)} dailyGoals={goals} todayConsumed={todayTotals} />
             </section>
             </DashboardWidget>
 
