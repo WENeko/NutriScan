@@ -274,6 +274,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const [captureScale, setCaptureScaleState] = useState<CaptureScale | null>(null);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [textInput, setTextInput] = useState("");
+  const [parsedLocally, setParsedLocally] = useState(false);
+  const [rawTextInput, setRawTextInput] = useState("");
   const [mealName, setMealName] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [mealTimestamp, setMealTimestamp] = useState(getLocalDateTimeString);
@@ -537,6 +539,61 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       return false;
     } finally {
       releaseWakeLock();
+      setAnalyzing(false);
+    }
+  };
+
+  const handleLocalTextParse = async () => {
+    const text = textInput.trim();
+    if (!text) return;
+    setAnalyzing(true);
+    try {
+      const { data: customFoods } = await supabaseLovable
+        .from("custom_foods")
+        .select("name, serving_size_g, calories_per_100g, proteins_per_100g, carbs_per_100g, fats_per_100g, nutrients_std, nutrients_custom")
+        .eq("user_id", userId);
+
+      const parsed = await parseLocalTextMeal(text, {
+        customFoods: customFoods || [],
+        customNutrients,
+      });
+
+      if (!parsed.items.length) {
+        toast({
+          title: "Aucun aliment reconnu en local",
+          description: "Bascule automatique vers l'analyse IA...",
+        });
+        await analyzeText(text);
+        return;
+      }
+
+      setItems(parsed.items as any);
+      setSource("text");
+      setRawTextInput(text);
+      setParsedLocally(true);
+      if (parsed.suggestedName && !mealName) {
+        setMealName(parsed.suggestedName);
+      }
+
+      if (parsed.unresolved.length > 0) {
+        toast({
+          title: "Certains aliments non résolus en local",
+          description: `Non trouvés : ${parsed.unresolved.join(", ")}. Vous pouvez relancer avec l'IA.`,
+        });
+      } else {
+        toast({
+          title: "Repas résolu en local",
+          description: `${parsed.items.length} aliment(s) identifié(s) sans connexion.`,
+        });
+      }
+    } catch (err: any) {
+      console.error("[LocalTextParse] Erreur:", err);
+      toast({
+        title: "Erreur du parseur local",
+        description: "Bascule vers l'analyse IA...",
+      });
+      await analyzeText(text);
+    } finally {
       setAnalyzing(false);
     }
   };
@@ -967,6 +1024,8 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
     setRawAnalysis("");
     setModelUsed(null);
     setConfidenceScore(null);
+    setParsedLocally(false);
+    setRawTextInput("");
     setMealName("");
     setMealTimestamp(getLocalDateTimeString());
     setWorkoutContext("none");
@@ -1137,17 +1196,32 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
             placeholder="Décrivez votre repas... Ex: Hier à 22h, un café au lait et deux tartines de beurre"
             className="min-h-[100px] rounded-xl text-sm resize-none"
           />
-          <Button
-            onClick={() => analyzeText()}
-            disabled={analyzing || !textInput.trim()}
-            className="w-full rounded-xl h-11 bg-primary text-primary-foreground hover:opacity-90"
-          >
-            {analyzing ? (
-              <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Analyse en cours...</>
-            ) : (
-              "Analyser mon repas"
-            )}
-          </Button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <Button
+              onClick={handleLocalTextParse}
+              disabled={analyzing || !textInput.trim()}
+              className="w-full rounded-xl h-11 bg-primary text-primary-foreground hover:opacity-90 font-medium"
+            >
+              {analyzing ? (
+                <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Analyse...</>
+              ) : (
+                <><Zap className="w-4 h-4 mr-2" /> Analyser en local (0 crédit)</>
+              )}
+            </Button>
+            <Button
+              onClick={() => analyzeText()}
+              disabled={analyzing || !textInput.trim()}
+              variant="outline"
+              className="w-full rounded-xl h-11 font-medium"
+            >
+              {analyzing ? (
+                <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Analyse...</>
+              ) : (
+                <><Sparkles className="w-4 h-4 mr-2" /> Analyse IA détaillée</>
+              )}
+            </Button>
+          </div>
+
         </div>
       )}
 
@@ -1158,6 +1232,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       )}
 
       {hasResults && (
+        <div className="space-y-3 animate-fade-up">
           {parsedLocally && rawTextInput && (
             <div className="flex items-center justify-between gap-2 p-2 px-3 rounded-lg bg-primary/5 border border-primary/20 text-xs">
               <span className="text-muted-foreground flex items-center gap-1">
@@ -1176,7 +1251,6 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
             </div>
           )}
 
-        <div className="space-y-3 animate-fade-up">
           <div className="flex items-center gap-2">
             {editingName ? (
               <Input
