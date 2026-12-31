@@ -77,7 +77,9 @@ export const BudgetGapSuggestions: React.FC<BudgetGapSuggestionsProps> = ({
               <div className="flex items-center gap-1">
                 <span className="text-xs font-medium truncate">{s.food.name}</span>
                 {s.matchType === "protein" && (
-                  <Dumbbell className="w-3 h-3 text-primary shrink-0" title="Riche en protéines" />
+                  <span title="Riche en protéines">
+                    <Dumbbell className="w-3 h-3 text-primary shrink-0" />
+                  </span>
                 )}
               </div>
               <div className="text-[10px] text-muted-foreground flex gap-1.5 mt-0.5 tabular-nums">
