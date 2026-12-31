@@ -275,7 +275,6 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [textInput, setTextInput] = useState("");
   const [parsedLocally, setParsedLocally] = useState(false);
-  const [rawTextInput, setRawTextInput] = useState("");
   const [mealName, setMealName] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [mealTimestamp, setMealTimestamp] = useState(getLocalDateTimeString);
@@ -555,7 +554,7 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
 
       const parsed = await parseLocalTextMeal(text, {
         customFoods: customFoods || [],
-        customNutrients,
+        customNutrients: customNutrients as any,
       });
 
       if (!parsed.items.length) {
