@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { format, isToday, isYesterday, isThisWeek, isThisMonth, isThisYear, startOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Pill, Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical, Share2 } from "lucide-react";
+import { Pill, Utensils, Copy, Trash2, Heart, Pencil, X, Check, Plus, Clock, Camera, ScanBarcode, Loader2, BadgeCheck, Minus, ChevronDown, Search, Sparkles, MoreVertical, Share2, Zap } from "lucide-react";
 import { MEAL_ACTIONS, useMealQuickActions } from "@/lib/mealCardActions";
 import { matchesSearch } from "@/utils/tolerant-search";
 
@@ -37,6 +37,7 @@ import WorkoutContextPicker, { WORKOUT_LABELS } from "./WorkoutContextPicker";
 import DistanceBadge from "./DistanceBadge";
 import { FoodToleranceBadge, MealFeedbackPill } from "./MealFeedbackSheet";
 import { useBiofeedbackAnalysis, useMealFeedback } from "@/hooks/useBiofeedback";
+import { parseLocalTextMeal } from "@/utils/localTextMealParser";
 import { deleteMealFeedback, FEEDBACK_CHANGED } from "@/services/mealFeedback";
 import { toleranceOf } from "@/utils/biofeedback";
 import { scaleForDistance } from "@/services/portionScaling";
@@ -742,7 +743,7 @@ const [searchQuery, setSearchQuery] = useState("");
   };
 
   // Add ingredient via AI text (uses the cascading AI routing engine, same as MealInput)
-  const addIngredientText = async () => {
+  const addIngredientText = async (forceAI = false) => {
     if (!addTextInput.trim()) return;
     setAddAnalyzing(true);
     try {
@@ -751,11 +752,84 @@ const [searchQuery, setSearchQuery] = useState("");
         .select("*")
         .eq("user_id", userId);
 
+      const customList = (customDefs || []).map((d) => ({ key: d.key, label: d.label, unit: d.unit }));
+
+      // 1. Résolution locale instantanée (0 crédit) si non forcé en IA
+      if (!forceAI) {
+        const localResult = await parseLocalTextMeal(addTextInput, {
+          customFoods: customFoods || [],
+          customNutrients: customList,
+        });
+
+        if (localResult.items.length > 0) {
+          for (const item of localResult.items) {
+            const weight = parseFloat(item.quantity) || 100;
+            const p = item.proteins || 0;
+            const c = item.carbs || 0;
+            const f = item.fats || 0;
+
+            const nutrientsCustom: Record<string, number> = {};
+            const customPerGram: Record<string, number> = {};
+            for (const d of customDefs || []) {
+              const v = Number(item.nutrients_custom?.[d.key]) || 0;
+              if (v !== 0) {
+                nutrientsCustom[d.key] = v;
+                customPerGram[d.key] = v / weight;
+              }
+            }
+
+            const newItem: MealItem = {
+              id: `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              name: item.name || "Aliment",
+              quantity: `${weight}g`,
+              proteins: p, carbs: c, fats: f,
+              calories: item.calories || Math.round(p * 4 + c * 4 + f * 9),
+              fiber: item.fiber, sugar: item.sugar, saturated_fat: item.saturated_fat,
+              omega3_mg: item.omega3_mg, sodium_mg: item.sodium_mg, potassium_mg: item.potassium_mg,
+              magnesium_mg: item.magnesium_mg, calcium_mg: item.calcium_mg,
+              vitamin_b_mg: item.vitamin_b_mg, vitamin_c_mg: item.vitamin_c_mg,
+              vitamin_d_mcg: item.vitamin_d_mcg, vitamin_e_mg: item.vitamin_e_mg,
+              ...( { vitamin_b9_mcg: item.vitamin_b9_mcg, vitamin_b12_mcg: item.vitamin_b12_mcg,
+                     iron_mg: item.iron_mg, zinc_mg: item.zinc_mg,
+                     nutrients_custom: nutrientsCustom } as any ),
+            };
+
+            setEditItems((prev) => [...prev, newItem]);
+            setEditDensities((prev) => [...prev, {
+              protD: p / weight, carbsD: c / weight, fatsD: f / weight,
+              fiberD: (item.fiber || 0) / weight, sugarD: (item.sugar || 0) / weight,
+              satFatD: (item.saturated_fat || 0) / weight, omega3D: (item.omega3_mg || 0) / weight,
+              sodiumD: (item.sodium_mg || 0) / weight, potassiumD: (item.potassium_mg || 0) / weight,
+              magnesiumD: (item.magnesium_mg || 0) / weight, calciumD: (item.calcium_mg || 0) / weight,
+              vitBD: (item.vitamin_b_mg || 0) / weight, vitCD: (item.vitamin_c_mg || 0) / weight,
+              vitDD: (item.vitamin_d_mcg || 0) / weight, vitED: (item.vitamin_e_mg || 0) / weight,
+            }]);
+            setEditCustomPerGram((prev) => [...prev, customPerGram]);
+            setEditWeightInputs((prev) => [...prev, String(weight)]);
+          }
+
+          toast({
+            title: localResult.items.length > 1 ? "Ingrédients ajoutés en local !" : "Ingrédient ajouté en local !",
+            description: "Résolu instantanément (0 crédit)",
+          });
+
+          setAddTextInput("");
+          setAddMode(null);
+          return;
+        }
+
+        // Si aucun ingrédient n'est résolu localement, avertir et basculer sur l'IA
+        toast({
+          title: "Non trouvé en local",
+          description: "Analyse via l'IA en cours...",
+        });
+      }
+
+      // 2. Repli IA (Cloud)
       const data = await analyzeMeal({
         text: addTextInput,
         custom_foods: customFoods || [],
-        // Liste complète des nutriments custom de l'utilisateur (jamais codée en dur)
-        custom_nutrients: (customDefs || []).map((d) => ({ key: d.key, label: d.label, unit: d.unit })),
+        custom_nutrients: customList,
         local_time: new Date().toLocaleString("fr-FR"),
       });
 
@@ -772,7 +846,6 @@ const [searchQuery, setSearchQuery] = useState("");
         const c = num(item.carbs);
         const f = num(item.fats);
 
-        // Nutriments custom renvoyés par l'IA, indexés dynamiquement par leur clé
         const nutrientsCustom: Record<string, number> = {};
         const customPerGram: Record<string, number> = {};
         for (const d of customDefs || []) {
@@ -794,25 +867,34 @@ const [searchQuery, setSearchQuery] = useState("");
           magnesium_mg: num(item.magnesium_mg), calcium_mg: num(item.calcium_mg),
           vitamin_b_mg: num(item.vitamin_b_mg), vitamin_c_mg: num(item.vitamin_c_mg),
           vitamin_d_mcg: num(item.vitamin_d_mcg), vitamin_e_mg: num(item.vitamin_e_mg),
-          // Micros supplémentaires persistés par saveEdit / nutrients_std
           ...( { vitamin_b9_mcg: num(item.vitamin_b9_mcg), vitamin_b12_mcg: num(item.vitamin_b12_mcg),
                  iron_mg: num(item.iron_mg), zinc_mg: num(item.zinc_mg),
                  nutrients_custom: nutrientsCustom } as any ),
         };
         setEditItems((prev) => [...prev, newItem]);
-        setEditDensities((prev) => [...prev, { protD: p / weight, carbsD: c / weight, fatsD: f / weight, fiberD: num(item.fiber) / weight, sugarD: num(item.sugar) / weight, satFatD: num(item.saturated_fat) / weight, omega3D: num(item.omega3_mg) / weight, sodiumD: num(item.sodium_mg) / weight, potassiumD: num(item.potassium_mg) / weight, magnesiumD: num(item.magnesium_mg) / weight, calciumD: num(item.calcium_mg) / weight, vitBD: num(item.vitamin_b_mg) / weight, vitCD: num(item.vitamin_c_mg) / weight, vitDD: num(item.vitamin_d_mcg) / weight, vitED: num(item.vitamin_e_mg) / weight }]);
+        setEditDensities((prev) => [...prev, {
+          protD: p / weight, carbsD: c / weight, fatsD: f / weight,
+          fiberD: num(item.fiber) / weight, sugarD: num(item.sugar) / weight,
+          satFatD: num(item.saturated_fat) / weight, omega3D: num(item.omega3_mg) / weight,
+          sodiumD: num(item.sodium_mg) / weight, potassiumD: num(item.potassium_mg) / weight,
+          magnesiumD: num(item.magnesium_mg) / weight, calciumD: num(item.calcium_mg) / weight,
+          vitBD: num(item.vitamin_b_mg) / weight, vitCD: num(item.vitamin_c_mg) / weight,
+          vitDD: num(item.vitamin_d_mcg) / weight, vitED: num(item.vitamin_e_mg) / weight,
+        }]);
         setEditCustomPerGram((prev) => [...prev, customPerGram]);
         setEditWeightInputs((prev) => [...prev, String(weight)]);
       }
-      toast({ title: items.length > 1 ? "Ingrédients ajoutés !" : "Ingrédient ajouté !" });
+
+      toast({ title: items.length > 1 ? "Ingrédients ajoutés via l'IA !" : "Ingrédient ajouté via l'IA !" });
+      setAddTextInput("");
+      setAddMode(null);
     } catch (e: any) {
       toast({ title: "Erreur", description: e.message, variant: "destructive" });
     } finally {
       setAddAnalyzing(false);
-      setAddTextInput("");
-      setAddMode(null);
     }
   };
+
 
 
 
@@ -1260,12 +1342,52 @@ const [searchQuery, setSearchQuery] = useState("");
                 </div>
               )}
 
-              {addMode === "barcode" && (
-                <div className="animate-fade-up">
-                  <BarcodeScanner onProductFound={handleBarcodeProduct} />
-                  <button onClick={() => setAddMode(null)} className="w-full py-1 text-[10px] rounded-md bg-muted mt-1">Annuler</button>
+              {addMode === "text" && (
+                <div className="bg-card rounded-lg p-2 space-y-2 animate-fade-up">
+                  <Input
+                    value={addTextInput}
+                    onChange={(e) => setAddTextInput(e.target.value)}
+                    placeholder="Ex: 200g de riz blanc"
+                    className="h-7 text-xs rounded-md"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addIngredientText(false);
+                      }
+                    }}
+                  />
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => setAddMode(null)}
+                      className="px-2 py-1 text-[10px] rounded-md bg-muted"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      onClick={() => addIngredientText(false)}
+                      disabled={addAnalyzing}
+                      className="flex-1 py-1 text-[10px] rounded-md nutri-gradient text-primary-foreground flex items-center justify-center gap-1 font-medium"
+                    >
+                      {addAnalyzing ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <>
+                          <Zap className="w-3 h-3" /> En local (0 crédit)
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => addIngredientText(true)}
+                      disabled={addAnalyzing}
+                      className="px-2 py-1 text-[10px] rounded-md border border-primary/30 text-primary hover:bg-primary/10 flex items-center justify-center gap-1"
+                      title="Analyser avec l'IA"
+                    >
+                      <Sparkles className="w-3 h-3" /> IA
+                    </button>
+                  </div>
                 </div>
               )}
+
 
               <div className="flex gap-2">
                 <button onClick={() => { setEditingMealId(null); setEditItems([]); setAddMode(null); }} className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs bg-muted hover:bg-muted/80">
