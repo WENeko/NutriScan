@@ -8,7 +8,10 @@ vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: () => "android" } 
 vi.mock("./local-db/sqlite-client", () => ({ localDb: { query: m.query, batch: m.batch } }));
 vi.mock("./local-db/shadow-write", () => {
   let queue = Promise.resolve();
-  return { withMirrorLock: (work: any) => { const next = queue.then(work); queue = next.catch(() => {}); return next; } };
+  return {
+    withMirrorLock: (work: any) => { const next = queue.then(work); queue = next.catch(() => {}); return next; },
+    mirrorRows: vi.fn(),
+  };
 });
 vi.mock("./local-db/outbox", () => ({ enqueueOutbox: m.enqueue }));
 vi.mock("./mealPersistenceService", () => ({ saveMealWithDualWrite: m.save }));
