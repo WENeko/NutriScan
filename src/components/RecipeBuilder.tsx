@@ -6,10 +6,11 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
-import { Plus, X, Check, Loader2, Trash2, MessageSquareText, ScanBarcode, BadgeCheck } from "lucide-react";
+import { Plus, X, Check, Loader2, Trash2, MessageSquareText, ScanBarcode, BadgeCheck, Zap, Sparkles } from "lucide-react";
 import NumericInput from "./NumericInput";
 import BarcodeScanner from "./BarcodeScanner";
 import { analyzeMeal } from "@/services/mealAnalysisService";
+import { parseLocalTextMeal } from "@/utils/localTextMealParser";
 
 interface Per100 {
   proteins: number; carbs: number; fats: number; fiber: number; sugar: number;
@@ -180,7 +181,7 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
     setIngredients((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // CRUD: add manual (custom food first, then AI fallback)
+  // CRUD: add manual (résolution locale d'abord, puis repli IA)
   const addIngredientManual = async () => {
     if (!addManualName.trim()) return;
     const userWeight = parseFloat(addManualWeight);
@@ -190,42 +191,46 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
       const { data: customFoods } = await supabase
         .from("custom_foods")
         .select("*")
-        .eq("user_id", userId)
-        .ilike("name", `%${addManualName}%`)
-        .limit(1);
+        .eq("user_id", userId);
 
-      if (customFoods && customFoods.length > 0) {
-        const cf = customFoods[0] as any;
-        let weight = hasUserWeight ? userWeight : 100;
-        if (!hasUserWeight) {
-          try {
-            const aiData = await analyzeMeal({ text: addManualName });
-            const aiItem = aiData?.items?.[0];
-            if (aiItem) weight = parseFloat(aiItem.estimated_weight_g || aiItem.weight_g || "100") || 100;
-          } catch {}
-        }
-        setIngredients((prev) => [...prev, {
-          name: cf.name,
-          weightG: weight,
-          isCustom: true,
-          per100: {
-            ...emptyPer100(),
-            proteins: cf.proteins_per_100g, carbs: cf.carbs_per_100g, fats: cf.fats_per_100g,
-            ...stdToPer100Micros((cf.nutrients_std || {}) as Record<string, number>),
+      // Essai de résolution locale instantanée (Bibliothèque puis CIQUAL/OFF)
+      const textPrompt = hasUserWeight ? `${userWeight}g de ${addManualName}` : addManualName;
+      const localResult = await parseLocalTextMeal(textPrompt, {
+        customFoods: customFoods || [],
+      });
+
+      if (localResult.items.length > 0) {
+        const item = localResult.items[0];
+        const w = hasUserWeight ? userWeight : (parseFloat(item.quantity) || 100);
+        setIngredients((prev) => [
+          ...prev,
+          {
+            name: item.name || addManualName,
+            weightG: w,
+            isCustom: item.isCustom,
+            per100: toPer100FromItem(item, w),
           },
-        }]);
-      } else {
-        const textPrompt = hasUserWeight ? `${userWeight}g de ${addManualName}` : addManualName;
-        const data = await analyzeMeal({ text: textPrompt });
-        const item = data?.items?.[0];
-        if (item) {
-          const w = hasUserWeight ? userWeight : (parseFloat(item.estimated_weight_g || item.weight_g || "100") || 100);
-          setIngredients((prev) => [...prev, {
+        ]);
+        toast({ title: "Ingrédient ajouté en local !" });
+        setAddManualName("");
+        setAddManualWeight("");
+        setAddMode(null);
+        return;
+      }
+
+      // Repli IA si non résolu en local
+      const data = await analyzeMeal({ text: textPrompt });
+      const item = data?.items?.[0];
+      if (item) {
+        const w = hasUserWeight ? userWeight : (parseFloat(item.estimated_weight_g || item.weight_g || "100") || 100);
+        setIngredients((prev) => [
+          ...prev,
+          {
             name: item.name || addManualName,
             weightG: w,
             per100: toPer100FromItem(item, w),
-          }]);
-        }
+          },
+        ]);
       }
       toast({ title: "Ingrédient ajouté !" });
       setAddManualName("");
@@ -238,19 +243,60 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
     }
   };
 
-  // CRUD: add via AI text
-  const addIngredientText = async () => {
+  // CRUD: add via text (résolution locale par défaut avec repli IA)
+  const addIngredientText = async (forceAI = false) => {
     if (!addTextInput.trim()) return;
     setAddAnalyzing(true);
     try {
+      const { data: customFoods } = await supabase
+        .from("custom_foods")
+        .select("*")
+        .eq("user_id", userId);
+
+      // 1. Résolution locale instantanée (0 crédit) si non forcé en IA
+      if (!forceAI) {
+        const localResult = await parseLocalTextMeal(addTextInput, {
+          customFoods: customFoods || [],
+        });
+
+        if (localResult.items.length > 0) {
+          const added = localResult.items.map((item) => {
+            const w = parseFloat(item.quantity) || 100;
+            return {
+              name: item.name || "Aliment",
+              weightG: w,
+              isCustom: item.isCustom,
+              per100: toPer100FromItem(item, w),
+            };
+          });
+          setIngredients((prev) => [...prev, ...added]);
+          toast({
+            title: added.length > 1 ? "Ingrédients ajoutés en local !" : "Ingrédient ajouté en local !",
+            description: "Résolu instantanément (0 crédit)",
+          });
+          setAddTextInput("");
+          setAddMode(null);
+          return;
+        }
+
+        toast({
+          title: "Non trouvé en local",
+          description: "Analyse via l'IA en cours...",
+        });
+      }
+
+      // 2. Repli IA
       const data = await analyzeMeal({ text: addTextInput });
       if (!data?.items?.length) throw new Error("Aucun ingrédient analysé. La liste a été conservée.");
-      const added = data.items.map(item => {
+      const added = data.items.map((item) => {
         const w = parseFloat(item.estimated_weight_g || item.weight_g || "100") || 100;
         return { name: item.name || addTextInput, weightG: w, per100: toPer100FromItem(item, w) };
       });
-      setIngredients(prev => [...prev, ...added]);
-      toast({ title: "Ingrédients ajoutés !", description: "Vérifiez les quantités et les valeurs avant d’enregistrer." });
+      setIngredients((prev) => [...prev, ...added]);
+      toast({
+        title: "Ingrédients ajoutés via l'IA !",
+        description: "Vérifiez les quantités et les valeurs avant d’enregistrer.",
+      });
       setAddTextInput("");
       setAddMode(null);
     } catch (e: any) {
@@ -457,11 +503,41 @@ const RecipeBuilder: React.FC<RecipeBuilderProps> = ({ userId, onDone, editFoodI
 
       {addMode === "text" && (
         <div className="bg-card rounded-lg p-2 space-y-2 animate-fade-up shadow-card">
-          <Textarea aria-label="Ingrédients à analyser" value={addTextInput} onChange={(e) => setAddTextInput(e.target.value)} placeholder="Ex: 200g de riz blanc" className="min-h-24 text-xs rounded-md" disabled={addAnalyzing} />
+          <Textarea
+            aria-label="Ingrédients à analyser"
+            value={addTextInput}
+            onChange={(e) => setAddTextInput(e.target.value)}
+            placeholder="Ex: 200g de riz blanc&#10;3 œufs&#10;50g de beurre"
+            className="min-h-24 text-xs rounded-md"
+            disabled={addAnalyzing}
+          />
           <div className="flex gap-1.5">
-            <button onClick={() => setAddMode(null)} className="flex-1 py-1.5 text-xs rounded-md bg-muted">Annuler</button>
-            <button onClick={addIngredientText} disabled={addAnalyzing} className="flex-1 py-1.5 text-xs rounded-md nutri-gradient text-primary-foreground">
-              {addAnalyzing ? <Loader2 className="w-3 h-3 animate-spin mx-auto" /> : "Analyser"}
+            <button
+              onClick={() => setAddMode(null)}
+              className="px-2 py-1.5 text-xs rounded-md bg-muted"
+            >
+              Annuler
+            </button>
+            <button
+              onClick={() => addIngredientText(false)}
+              disabled={addAnalyzing}
+              className="flex-1 py-1.5 text-xs rounded-md nutri-gradient text-primary-foreground flex items-center justify-center gap-1 font-medium"
+            >
+              {addAnalyzing ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <>
+                  <Zap className="w-3.5 h-3.5" /> En local (0 crédit)
+                </>
+              )}
+            </button>
+            <button
+              onClick={() => addIngredientText(true)}
+              disabled={addAnalyzing}
+              className="px-2.5 py-1.5 text-xs rounded-md border border-primary/30 text-primary hover:bg-primary/10 flex items-center justify-center gap-1"
+              title="Analyser avec l'IA"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> IA
             </button>
           </div>
         </div>
