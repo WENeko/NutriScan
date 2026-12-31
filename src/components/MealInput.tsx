@@ -39,6 +39,8 @@ import { useOfflineMealResume } from "@/hooks/useOfflineMealResume";
 import { NUTRIENTS_STD_LIST, computeAtwaterEnergy, type MicroNutrientFields } from "@/utils/nutrition-logic";
 import CatalogSuggestions from "@/components/CatalogSuggestions";
 import type { LocalCatalogRecord } from "@/services/local-db/foodCatalogDb";
+import { BudgetGapSuggestions } from "./BudgetGapSuggestions";
+import { computeLiveBudget } from "@/utils/live-budget";
 
 // --- CONFIGURATION SUPABASE PERSONNEL ---
 const PERSONAL_SUPABASE_URL = import.meta.env.VITE_PERSONAL_SUPABASE_URL;
@@ -1040,7 +1042,17 @@ const MealInput: React.FC<MealInputProps> = ({ userId, onMealSaved, prefillRecip
       </div>
 
       {showLiveBudget && dailyGoals && todayConsumed && (
-        <LiveBudgetBanner goals={dailyGoals} consumed={todayConsumed} draft={totals} hasDraft={hasResults} />
+        <>
+          <LiveBudgetBanner goals={dailyGoals} consumed={todayConsumed} draft={totals} hasDraft={hasResults} />
+          <BudgetGapSuggestions
+            remaining={computeLiveBudget(dailyGoals, todayConsumed, totals, hasResults).remaining}
+            userId={userId}
+            onAddFood={(newFood) => {
+              setItems((prev) => [...prev, newFood as any]);
+              toast({ title: `${newFood.name} ajouté`, description: `${newFood.quantity} · ${newFood.calories} kcal` });
+            }}
+          />
+        </>
       )}
 
       {!hasResults && (
