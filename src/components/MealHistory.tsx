@@ -1328,17 +1328,10 @@ const [searchQuery, setSearchQuery] = useState("");
                 </div>
               )}
 
-
-
-              {addMode === "text" && (
-                <div className="bg-card rounded-lg p-2 space-y-2 animate-fade-up">
-                  <Input value={addTextInput} onChange={(e) => setAddTextInput(e.target.value)} placeholder="Ex: 200g de riz blanc" className="h-7 text-xs rounded-md" />
-                  <div className="flex gap-1.5">
-                    <button onClick={() => setAddMode(null)} className="flex-1 py-1 text-[10px] rounded-md bg-muted">Annuler</button>
-                    <button onClick={addIngredientText} disabled={addAnalyzing} className="flex-1 py-1 text-[10px] rounded-md nutri-gradient text-primary-foreground">
-                      {addAnalyzing ? <Loader2 className="w-3 h-3 animate-spin mx-auto" /> : "Analyser"}
-                    </button>
-                  </div>
+              {addMode === "barcode" && (
+                <div className="animate-fade-up">
+                  <BarcodeScanner onProductFound={handleBarcodeProduct} />
+                  <button onClick={() => setAddMode(null)} className="w-full py-1 text-[10px] rounded-md bg-muted mt-1">Annuler</button>
                 </div>
               )}
 
