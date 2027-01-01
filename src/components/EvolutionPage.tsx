@@ -773,8 +773,55 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
           {bodyData.length > 0 && bodyCharts.every(c => c.hidden) && <p className="text-sm text-muted-foreground px-1">Tous les graphiques sont masqués. Touchez « Personnaliser » pour les afficher.</p>}
           {bodyCharts.filter(c => !c.hidden && bodyData.length > 0).map((config) => {
             const chart = { ...BODY_METRICS.find(m => m.key === config.key)!, ...config, target: { weight: targetWeight, bodyFat: targetBodyFat, muscleMass: targetMuscleMass }[config.key] };
-            const chartData = visibleBodyData;
-            const measuredCount = chartData.filter((day) => day[chart.key] != null).length;
+            const firstDateKey = visibleNutritionData[0]?.key;
+            const lastDateKey = visibleNutritionData[visibleNutritionData.length - 1]?.key;
+
+            // Récupère la mesure antérieure et postérieure hors-fenêtre pour prolonger le tracé
+            const prevReading = firstDateKey
+              ? bodyData.filter((b) => b.key < firstDateKey && b[chart.key] != null).slice(-1)[0]
+              : undefined;
+            const nextReading = lastDateKey
+              ? bodyData.filter((b) => b.key > lastDateKey && b[chart.key] != null)[0]
+              : undefined;
+
+            const prevAnchor = prevReading && chart.chart_type !== "bar"
+              ? {
+                  key: prevReading.key,
+                  time: localDayCoordinate(prevReading.key),
+                  day: prevReading.day,
+                  date: prevReading.date,
+                  weight: null,
+                  bodyFat: null,
+                  muscleMass: null,
+                  [chart.key]: prevReading[chart.key],
+                  isAnchor: true,
+                  hasSession: false,
+                  sessionsCount: 0,
+                }
+              : null;
+
+            const nextAnchor = nextReading && chart.chart_type !== "bar"
+              ? {
+                  key: nextReading.key,
+                  time: localDayCoordinate(nextReading.key),
+                  day: nextReading.day,
+                  date: nextReading.date,
+                  weight: null,
+                  bodyFat: null,
+                  muscleMass: null,
+                  [chart.key]: nextReading[chart.key],
+                  isAnchor: true,
+                  hasSession: false,
+                  sessionsCount: 0,
+                }
+              : null;
+
+            const chartData = [
+              ...(prevAnchor ? [prevAnchor] : []),
+              ...visibleBodyData,
+              ...(nextAnchor ? [nextAnchor] : []),
+            ];
+            const measuredCount = visibleBodyData.filter((day) => day[chart.key] != null).length;
             return (
             <section key={chart.key} className="bg-card rounded-2xl p-4 shadow-card animate-fade-up">
               <div className="flex items-center justify-between mb-3">
@@ -803,7 +850,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                       content={({ active, label }) => {
                         if (!active || label == null) return null;
                         const item = chartData.find((day) => day.time === Number(label));
-                        if (!item) return null;
+                        if (!item || item.isAnchor) return null;
                         const value = item[chart.key];
                         return (
                           <div className="bg-popover border border-border p-2.5 rounded-lg shadow-xl">
@@ -834,8 +881,8 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                       strokeWidth={3}
                       dot={(props: any) => {
                         const { cx, cy, payload, index } = props;
+                        if (payload?.isAnchor) return <g key={`dot-${index}`} />;
                         if (!chart.show_dots && measuredCount !== 1) return <g key={`dot-${index}`} />;
-                        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || payload[chart.key] == null) return <g key={`dot-${index}`} />;
                         if (payload.hasSession) {
                           return (
                             <g key={`dot-${index}`}>
