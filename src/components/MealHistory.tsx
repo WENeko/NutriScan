@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { cloudRepository as supabase } from "@/services/local-db/cloud-repository";
 import { getLocalMealPhotoUrls } from "@/services/local-db/local-media";
 import { toast } from "@/hooks/use-toast";
+import { safeNutrient } from "@/utils/nutrient-value";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
@@ -752,7 +753,7 @@ const [searchQuery, setSearchQuery] = useState("");
         .select("*")
         .eq("user_id", userId);
 
-      const customList = (customDefs || []).map((d) => ({ key: d.key, label: d.label, unit: d.unit }));
+      const customList = customDefs || [];
 
       // 1. Résolution locale instantanée (0 crédit) si non forcé en IA
       if (!forceAI) {
@@ -797,12 +798,12 @@ const [searchQuery, setSearchQuery] = useState("");
             setEditItems((prev) => [...prev, newItem]);
             setEditDensities((prev) => [...prev, {
               protD: p / weight, carbsD: c / weight, fatsD: f / weight,
-              fiberD: (item.fiber || 0) / weight, sugarD: (item.sugar || 0) / weight,
-              satFatD: (item.saturated_fat || 0) / weight, omega3D: (item.omega3_mg || 0) / weight,
-              sodiumD: (item.sodium_mg || 0) / weight, potassiumD: (item.potassium_mg || 0) / weight,
-              magnesiumD: (item.magnesium_mg || 0) / weight, calciumD: (item.calcium_mg || 0) / weight,
-              vitBD: (item.vitamin_b_mg || 0) / weight, vitCD: (item.vitamin_c_mg || 0) / weight,
-              vitDD: (item.vitamin_d_mcg || 0) / weight, vitED: (item.vitamin_e_mg || 0) / weight,
+              fiberD: safeNutrient(item.fiber) / weight, sugarD: safeNutrient(item.sugar) / weight,
+              satFatD: safeNutrient(item.saturated_fat) / weight, omega3D: safeNutrient(item.omega3_mg) / weight,
+              sodiumD: safeNutrient(item.sodium_mg) / weight, potassiumD: safeNutrient(item.potassium_mg) / weight,
+              magnesiumD: safeNutrient(item.magnesium_mg) / weight, calciumD: safeNutrient(item.calcium_mg) / weight,
+              vitBD: safeNutrient(item.vitamin_b_mg) / weight, vitCD: safeNutrient(item.vitamin_c_mg) / weight,
+              vitDD: safeNutrient(item.vitamin_d_mcg) / weight, vitED: safeNutrient(item.vitamin_e_mg) / weight,
             }]);
             setEditCustomPerGram((prev) => [...prev, customPerGram]);
             setEditWeightInputs((prev) => [...prev, String(weight)]);

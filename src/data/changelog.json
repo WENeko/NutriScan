@@ -1,6 +1,17 @@
 {
   "changes": [
     {
+      "id": "2027-01-01-body-chart-customization",
+      "sections": [
+        {
+          "title": "Évolution",
+          "items": [
+            "Personnalisez les graphiques corporels : ordre, couleurs, courbes ou barres, visibilité, points et cibles. Les réglages sont conservés localement par compte."
+          ]
+        }
+      ]
+    },
+    {
       "id": "2026-12-31-pillbox",
       "sections": [{ "title": "Compléments", "items": ["« Compléments du jour » regroupe vos prises du matin, du midi et du soir sur l’accueil : touchez une prise pour la valider ou l’annuler. Ses apports comptent dans la journée sans ajouter de repas à la liste du jour.", "Liez une prise à une fiche de votre bibliothèque depuis les rappels.", "À la création d’un complément, calculez l’élément réellement apporté par sa forme chimique (citrate, bisglycinate, oxyde…)."] }]
     },

@@ -212,3 +212,8 @@
 ## Pilulier — 31 décembre
 - [x] Compléments du jour, validation/annulation, lien avec la bibliothèque, forme chimique
 - [ ] Validation depuis l’accueil et une notification sur Android — nouvel APK et téléphone nécessaires
+
+## Graphiques corporels — 1 janvier
+- [x] Gestionnaire dédié : ordre tactile/clavier, couleurs, courbe/barres et visibilité ; préférences locales par compte
+- [x] 11 tests ciblés, compilation et parcours mobile/ordinateur avec mesures simulées ; ordre, masquage, barres, rechargement et réinitialisation vérifiés
+- [ ] Vérifier glisser-déposer tactile et persistance native sur Android — nouvel APK et téléphone nécessaires

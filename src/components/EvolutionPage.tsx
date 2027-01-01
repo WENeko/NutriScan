@@ -10,6 +10,9 @@ import { fr } from "date-fns/locale";
 import { getMasterList, resolveMicroGoals, type MicroOverrides } from "@/utils/nutrition-logic";
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import CustomChartsManager, { CHART_COLORS, type CustomChartConfig } from "@/components/CustomChartsManager";
+import BodyChartsManager from "@/components/BodyChartsManager";
+import { BODY_METRICS, defaultBodyCharts, loadBodyCharts, saveBodyCharts, type BodyChartConfig } from "@/lib/body-charts";
+import { toast } from "@/hooks/use-toast";
 import { useChartZoomPan, ZoomPanArea } from "@/hooks/useChartZoomPan";
 import { RotateCcw } from "lucide-react";
 import ActivityCalendar from "@/components/ActivityCalendar";
@@ -60,6 +63,29 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
   const [bodyData, setBodyData] = useState<any[]>([]);
   const [goalsHistory, setGoalsHistory] = useState<any[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [bodyCharts, setBodyCharts] = useState(defaultBodyCharts);
+  const [bodyChartsOwner, setBodyChartsOwner] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setBodyChartsOwner(null);
+    setBodyCharts(defaultBodyCharts());
+    loadBodyCharts(userId).then(charts => {
+      if (active) { setBodyCharts(charts); setBodyChartsOwner(userId); }
+    }).catch(() => {
+      if (active) toast({ title: "Réglages indisponibles", description: "Impossible de lire les préférences de cet appareil.", variant: "destructive" });
+    });
+    return () => { active = false; };
+  }, [userId]);
+  const persistBodyCharts = async (next: BodyChartConfig[]) => {
+    try {
+      await saveBodyCharts(userId, next);
+      setBodyCharts(next);
+      return true;
+    } catch {
+      toast({ title: "Réglages non enregistrés", description: "Le stockage de cet appareil est indisponible.", variant: "destructive" });
+      return false;
+    }
+  };
 
   const allMicros = useMemo(() => getMasterList(customNutrients), [customNutrients]);
 
@@ -741,14 +767,12 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
 
       </DashboardWidget><DashboardWidget id="evo_body" title="Analyse corporelle">
       {/* 4. COMPOSITION CORPORELLE */}
-      {bodyData.length > 0 && (
         <div className="space-y-6">
-          <h2 className="font-display font-bold text-lg px-1 mt-8">Analyse Corporelle</h2>
-          {[
-            { title: "Poids", key: "weight", unit: "kg", color: "hsl(var(--primary))", target: targetWeight, padding: 2 },
-            { title: "Masse Grasse", key: "bodyFat", unit: "%", color: "#F43F5E", target: targetBodyFat, padding: 1 },
-            { title: "Masse Musculaire", key: "muscleMass", unit: "kg", color: "#3B82F6", target: targetMuscleMass, padding: 1 }
-          ].map((chart) => {
+          <BodyChartsManager key={userId} charts={bodyCharts} onSave={persistBodyCharts} disabled={bodyChartsOwner !== userId} />
+          {bodyData.length === 0 && <p className="text-sm text-muted-foreground px-1">Aucune mesure corporelle disponible.</p>}
+          {bodyData.length > 0 && bodyCharts.every(c => c.hidden) && <p className="text-sm text-muted-foreground px-1">Tous les graphiques sont masqués. Touchez « Personnaliser » pour les afficher.</p>}
+          {bodyCharts.filter(c => !c.hidden && bodyData.length > 0).map((config) => {
+            const chart = { ...BODY_METRICS.find(m => m.key === config.key)!, ...config, target: { weight: targetWeight, bodyFat: targetBodyFat, muscleMass: targetMuscleMass }[config.key] };
             const chartData = visibleBodyData;
             const measuredCount = chartData.filter((day) => day[chart.key] != null).length;
             return (
@@ -765,7 +789,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
               </div>
               <ZoomPanArea controller={controller} className="h-44">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={chartMargin}>
+                  <ComposedChart data={chartData} margin={chartMargin}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted))" vertical={false} />
                     {timeAxis}
                     <YAxis 
@@ -794,7 +818,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                         );
                       }}
                     />
-                    {chart.target && (
+                    {chart.show_target && chart.target != null && (
                       <ReferenceLine 
                         y={chart.target} 
                         stroke={chart.color} 
@@ -803,13 +827,14 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                       />
                     )}
                     {sessionLines}
-                    <Line
+                    {chart.chart_type === "bar" ? <Bar dataKey={chart.key} fill={chart.color} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} /> : <Line
                       type="monotone"
                       dataKey={chart.key}
                       stroke={chart.color}
                       strokeWidth={3}
                       dot={(props: any) => {
                         const { cx, cy, payload, index } = props;
+                        if (!chart.show_dots && measuredCount !== 1) return <g key={`dot-${index}`} />;
                         if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || payload[chart.key] == null) return <g key={`dot-${index}`} />;
                         if (payload.hasSession) {
                           return (
@@ -819,7 +844,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                             </g>
                           );
                         }
-                        return measuredCount === 1 ? (
+                        return chart.show_dots || measuredCount === 1 ? (
                           <circle key={`dot-${index}`} cx={cx} cy={cy} r={3} fill={chart.color} />
                         ) : (
                           <g key={`dot-${index}`} />
@@ -827,15 +852,14 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                       }}
                       connectNulls
                       isAnimationActive={false}
-                    />
-                  </LineChart>
+                    />}
+                  </ComposedChart>
                 </ResponsiveContainer>
               </ZoomPanArea>
             </section>
             );
           })}
         </div>
-      )}
       </DashboardWidget><DashboardWidget id="evo_sleep" title="Sommeil et poids"><SleepEvolutionCard userId={userId} days={nutritionData} visibleDays={visibleBodyData} timeAxis={timeAxis} margin={chartMargin} frame={(chart) => <ZoomPanArea controller={controller} className="h-44">{chart}</ZoomPanArea>} /></DashboardWidget><DashboardWidget id="evo_biofeedback" title="Ressenti après repas"><BiofeedbackCard userId={userId} /></DashboardWidget></DashboardLayout>
     </div>
   );
