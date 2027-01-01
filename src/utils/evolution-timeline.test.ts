@@ -41,4 +41,12 @@ describe("shared evolution timeline", () => {
     expect(timelineTicks([days[0]])).toEqual([days[0].time]);
     expect(timelineTicks([])).toEqual([]);
   });
+
+    it("conserve les 7 jours de la semaine sans en sauter", () => {
+    const week = ["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"].map((k) => ({
+      time: localDayCoordinate(k),
+    }));
+    expect(timelineTicks(week)).toEqual(week.map((d) => d.time));
+  });
+  
 });
