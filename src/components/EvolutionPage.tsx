@@ -882,6 +882,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
                       dot={(props: any) => {
                         const { cx, cy, payload, index } = props;
                         if (payload?.isAnchor) return <g key={`dot-${index}`} />;
+                        if (!Number.isFinite(cx) || !Number.isFinite(cy) || payload?.[chart.key] == null) return <g key={`dot-${index}`} />;
                         if (!chart.show_dots && measuredCount !== 1) return <g key={`dot-${index}`} />;
                         if (payload.hasSession) {
                           return (
