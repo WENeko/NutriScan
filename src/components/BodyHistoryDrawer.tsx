@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Dumbbell, HeartPulse, History, Loader2, Pencil, Scale, Trash2, X } from "lucide-react";
+import { Dumbbell, History, Loader2, Pencil, Scale, Trash2, X } from "lucide-react";
+import { HealthConnectIcon } from "@/components/HealthConnectIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -166,7 +167,7 @@ export default function BodyHistoryDrawer({ userId, allowedSources, onChanged }:
                         <div className="min-w-0">
                           <p className="text-sm font-semibold capitalize">{measurementDate(row.recorded_at)}</p>
                           <Badge variant={fromHealth ? "secondary" : "outline"} className="mt-1.5">
-                            {fromHealth ? <HeartPulse size={12} className="mr-1" /> : <Pencil size={12} className="mr-1" />}
+                            {fromHealth ? <HealthConnectIcon size={13} className="mr-1" /> : <Pencil size={12} className="mr-1" />}
                             {fromHealth ? "Santé Connect" : "Saisie manuelle"}
                           </Badge>
                         </div>
