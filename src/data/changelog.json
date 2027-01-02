@@ -1,6 +1,18 @@
 {
   "changes": [
     {
+      "id": "2027-01-02-body-history-journal",
+      "sections": [
+        {
+          "title": "Évolution",
+          "items": [
+            "Un tiroir « Historique » regroupe les pesées et les séances Santé Connect. Les pesées manuelles et importées sont identifiées, modifiables et supprimables avec confirmation.",
+            "Les séances des 90 derniers jours affichent leur durée et leur application source, sans modifier les données Santé Connect."
+          ]
+        }
+      ]
+    },
+    {
       "id": "2027-01-01-body-chart-customization",
       "sections": [
         {

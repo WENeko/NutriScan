@@ -20,7 +20,7 @@ function Chip({ chart, edit }: { chart: BodyChartConfig; edit: () => void }) {
     <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" aria-label={`Modifier ${title}`} onClick={edit}><Pencil size={14} /></Button>
   </div>;
 }
-export default function BodyChartsManager({ charts, onSave, disabled = false }: { charts: BodyChartConfig[]; onSave: (next: BodyChartConfig[]) => Promise<boolean>; disabled?: boolean }) {
+export default function BodyChartsManager({ charts, onSave, disabled = false, headerAction }: { charts: BodyChartConfig[]; onSave: (next: BodyChartConfig[]) => Promise<boolean>; disabled?: boolean; headerAction?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(charts);
   const [selected, setSelected] = useState(charts[0].key);
@@ -31,7 +31,7 @@ export default function BodyChartsManager({ charts, onSave, disabled = false }: 
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2 px-1 mt-8">
       <h2 className="font-display font-bold text-lg">Analyse Corporelle</h2>
-      <Button disabled={disabled} size="sm" onClick={() => { setDraft(charts); setOpen(true); }}><Settings2 size={14} className="mr-1.5" />Personnaliser</Button>
+      <div className="flex flex-wrap gap-2">{headerAction}<Button disabled={disabled} size="sm" onClick={() => { setDraft(charts); setOpen(true); }}><Settings2 size={14} className="mr-1.5" />Personnaliser</Button></div>
     </div>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="w-[calc(100%_-_2rem)] rounded-2xl max-h-[90dvh] overflow-y-auto p-4">
       <DialogTitle className="pr-8">Graphiques corporels</DialogTitle>

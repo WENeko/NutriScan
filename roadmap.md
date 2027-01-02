@@ -1,5 +1,10 @@
 # Roadmap
 
+## Journal des pesées et séances — 2 janvier
+- [x] Tiroir à deux onglets, provenance des pesées, édition et suppression avec actualisation des graphiques
+- [ ] Tests ciblés, compilation et vérification du parcours mobile
+- [ ] Valider les écritures SQLite et la lecture native des séances sur Android — nouvel APK et téléphone nécessaires
+
 ## Mise en avant hybride cloud
 - [x] Ajouter la carte d’accueil, accès aux catalogues et activation conservant les modèles/cascades
 - [x] Vérifier les états, erreurs et sauvegarde : 15 tests ciblés ; carte unique et masquage dans l’aperçu mobile avec profil simulé

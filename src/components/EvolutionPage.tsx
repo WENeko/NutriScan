@@ -11,6 +11,7 @@ import { getMasterList, resolveMicroGoals, type MicroOverrides } from "@/utils/n
 import type { CustomNutrientDef } from "@/utils/nutrients-helpers";
 import CustomChartsManager, { CHART_COLORS, type CustomChartConfig } from "@/components/CustomChartsManager";
 import BodyChartsManager from "@/components/BodyChartsManager";
+import BodyHistoryDrawer from "@/components/BodyHistoryDrawer";
 import { BODY_METRICS, defaultBodyCharts, loadBodyCharts, saveBodyCharts, type BodyChartConfig } from "@/lib/body-charts";
 import { toast } from "@/hooks/use-toast";
 import { useChartZoomPan, ZoomPanArea } from "@/hooks/useChartZoomPan";
@@ -768,7 +769,7 @@ const EvolutionPage: React.FC<EvolutionPageProps> = ({
       </DashboardWidget><DashboardWidget id="evo_body" title="Analyse corporelle">
       {/* 4. COMPOSITION CORPORELLE */}
         <div className="space-y-6">
-          <BodyChartsManager key={userId} charts={bodyCharts} onSave={persistBodyCharts} disabled={bodyChartsOwner !== userId} />
+          <BodyChartsManager key={userId} charts={bodyCharts} onSave={persistBodyCharts} disabled={bodyChartsOwner !== userId} headerAction={<BodyHistoryDrawer userId={userId} allowedSources={Array.isArray(userProfile?.sport_allowed_sources) ? userProfile.sport_allowed_sources : []} onChanged={fetchData} />} />
           {bodyData.length === 0 && <p className="text-sm text-muted-foreground px-1">Aucune mesure corporelle disponible.</p>}
           {bodyData.length > 0 && bodyCharts.every(c => c.hidden) && <p className="text-sm text-muted-foreground px-1">Tous les graphiques sont masqués. Touchez « Personnaliser » pour les afficher.</p>}
           {bodyCharts.filter(c => !c.hidden && bodyData.length > 0).map((config) => {

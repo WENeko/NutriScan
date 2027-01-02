@@ -4,6 +4,7 @@ export interface ExerciseSession {
   source_package: string;
   start_time: string;
   end_time: string;
+  title?: string | null;
 }
 
 /** Four completed local weeks; today never participates in recurrence. */

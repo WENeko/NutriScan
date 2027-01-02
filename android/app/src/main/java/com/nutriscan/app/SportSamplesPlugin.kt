@@ -204,6 +204,7 @@ class SportSamplesPlugin : Plugin() {
                         response.records.forEach { r ->
                             out.put(JSObject()
                                 .put("source_package", r.metadata.dataOrigin.packageName)
+                                .put("title", r.title ?: "")
                                 .put("start_time", r.startTime.toString())
                                 .put("end_time", r.endTime.toString()))
                         }
