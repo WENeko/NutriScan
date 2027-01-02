@@ -52,7 +52,7 @@ describe("journal des pesées", () => {
   });
 
   it("lit toutes les pages du journal", async () => {
-    const first = query({ data: Array.from({ length: 500 }, (_, i) => ({ recorded_at: `2027-01-${String(i + 1).padStart(2, "0")}` })), error: null });
+    const first = query({ data: Array.from({ length: 500 }, (_, i) => ({ recorded_at: `2027-01-${String(i + 1).padStart(2, "0")}`, weight_kg: 80 })), error: null });
     const second = query({ data: [], error: null });
     vi.mocked(cloudRepository.from).mockReturnValueOnce(first).mockReturnValueOnce(second);
     const rows = await listBodyMeasurements("user-1");
@@ -61,6 +61,20 @@ describe("journal des pesées", () => {
     expect(second.range).toHaveBeenCalledWith(500, 999);
   });
 });
+
+  it("ignore les entrées sans aucune mesure corporelle", async () => {
+    const q = query({
+      data: [
+        { recorded_at: "2027-01-01", weight_kg: null, body_fat_percent: null, muscle_mass_kg: null, active_calories_kcal: 250 },
+        { recorded_at: "2027-01-02", weight_kg: 82.5, body_fat_percent: null, muscle_mass_kg: null },
+      ],
+      error: null,
+    });
+    vi.mocked(cloudRepository.from).mockReturnValue(q);
+    const rows = await listBodyMeasurements("user-1");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].recorded_at).toBe("2027-01-02");
+  });
 
 describe("journal des séances", () => {
   it("filtre les sources, dédoublonne et trie les séances", async () => {
