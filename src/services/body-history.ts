@@ -42,6 +42,16 @@ export function parseBodyMeasurementDraft(draft: BodyMeasurementDraft): BodyMeas
   return values;
 }
 
+export function hasBodyMeasurementData(row: BodyMeasurement): boolean {
+  return (
+    row.weight_kg != null ||
+    row.body_fat_percent != null ||
+    row.muscle_mass_kg != null ||
+    row.bone_mass_kg != null ||
+    row.lean_mass_kg != null
+  );
+}
+
 /** One logical measurement per user/date; all pages are read for the journal. */
 export async function listBodyMeasurements(userId: string): Promise<BodyMeasurement[]> {
   const rows: BodyMeasurement[] = [];
@@ -58,7 +68,7 @@ export async function listBodyMeasurements(userId: string): Promise<BodyMeasurem
     rows.push(...((data || []) as BodyMeasurement[]));
     if (!data || data.length < PAGE) break;
   }
-  return rows;
+  return rows.filter(hasBodyMeasurementData);
 }
 
 export async function updateBodyMeasurement(userId: string, recordedAt: string, values: BodyMeasurementValues): Promise<void> {
